@@ -1,0 +1,6 @@
+# AutoML baseline configuration (PyCaret).
+# Read by flatvalue.model.train_baseline. The list of models, the sort metric
+# and the fold strategy are filled in by T10.
+
+seed: 42
+sort_metric: MAE

@@ -1,0 +1,17 @@
+# Training configuration for the target model (LightGBM + Optuna).
+# Read by flatvalue.model.train. Starting values from the project plan;
+# the final schema is settled in T08 (windows) and T11 (model).
+
+seed: 42
+
+# Time-based split: train on a window of monthly batches, evaluate on a later month.
+window:
+  train_start: "2023-08"
+  train_end: "2023-12"
+  eval_month: "2024-01"
+
+optuna:
+  n_trials: 50
+
+registry:
+  model_name: flatvalue

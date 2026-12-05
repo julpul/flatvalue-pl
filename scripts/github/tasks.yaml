@@ -1,0 +1,549 @@
+# Project plan as data: milestones M1-M6 and tasks T01-T28.
+# Consumed once by scripts/github/bootstrap.py to create GitHub milestones and
+# issues. After that the issues are the source of truth - do not edit here.
+
+milestones:
+  - key: M1
+    title: "M1 Fundament"
+    due: "2026-12-10"
+    description: "Repo, CI, kontrakt danych, Docker Compose + MLflow. Tag v0.1."
+  - key: M2
+    title: "M2 Dane"
+    due: "2026-12-16"
+    description: "Czyste dane, cechy, partie miesięczne, walidacja. Tag v0.2."
+  - key: M3
+    title: "M3 End-to-end"
+    due: "2026-12-22"
+    description: "Model w registry, API + UI z SHAP. Tag v0.3."
+  - key: M4
+    title: "M4 MLOps"
+    due: "2026-12-29"
+    description: "Drift, retrening, promocja przez PR. Tag v0.4."
+  - key: M5
+    title: "M5 Release v1.0"
+    due: "2026-12-31"
+    description: "Testy, docs, przenośność, code freeze. Tag v1.0.0."
+  - key: M6
+    title: "M6 Prezentacja"
+    due: "2027-01-12"
+    description: "Slajdy, demo, próba."
+
+labels:
+  - name: "critical-path"
+    color: "d93f0b"
+    description: "Ścieżka krytyczna: opóźnienie przesuwa code freeze"
+  - name: "owner:julian"
+    color: "1d76db"
+    description: "Lead, ML + MLOps"
+  - name: "owner:franek"
+    color: "0e8a16"
+    description: "Dane, CI, FastAPI, SHAP, przenośność"
+  - name: "owner:kacper"
+    color: "8250df"
+    description: "Walidacja danych, Streamlit, testy, README, prezentacja"
+  - name: "bugfix"
+    color: "b60205"
+    description: "Jedyny rodzaj PR dopuszczony po code freeze (31.12)"
+
+tasks:
+  - id: T01
+    title: "Repo GitHub, struktura katalogów, tooling"
+    owners: [julian]
+    due: "2026-12-06"
+    milestone: M1
+    critical: true
+    blocked_by: []
+    blocks: [T03, T04, T05]
+    description: >-
+      Zakładamy repo z podziałem data | model | app na poziomie katalogów,
+      przypinamy Pythona 3.11 (PyCaret 3.x nie wspiera nowszych wersji –
+      zweryfikować przy instalacji) i ustawiamy narzędzia jakości kodu.
+    acceptance:
+      - "Repo na GitHubie, wszyscy trzej mają dostęp, `main` chroniony (merge tylko przez PR z 1 review)."
+      - "Struktura katalogów: `src/flatvalue/{data,model,monitoring,pipeline,app/api,app/ui}`, `configs/`, `tests/`, `docker/`, `data/` (w .gitignore); każdy pakiet ma `__init__.py` z docstringiem."
+      - "`pyproject.toml` z przypiętymi wersjami zależności, Python 3.11."
+      - "Pre-commit: black, ruff, pylint; `pre-commit run --all-files` przechodzi na pustym szkielecie."
+      - "`Makefile` z celami: `install`, `lint`, `test`, `data`, `train`, `retrain`, `up`."
+      - "GitHub Milestones M1–M6 i issue dla T01–T28 utworzone."
+
+  - id: T02
+    title: "Pobranie datasetu i EDA"
+    owners: [franek]
+    due: "2026-12-08"
+    milestone: M1
+    critical: false
+    blocked_by: []
+    blocks: [T06]
+    description: >-
+      Skrypt pobiera zbiór „Apartment Prices in Poland” z Kaggle (pliki
+      sprzedaży, 08.2023–06.2024), a notebook EDA opisuje kolumny, braki,
+      duplikaty między miesiącami i rozkład ceny. Wnioski z EDA zasilają
+      kontrakt danych (T03) i reguły czyszczenia (T06). Można zacząć od razu
+      lokalnie.
+    acceptance:
+      - "`make data` pobiera surowe pliki do `data/raw/` (token Kaggle z `.env`, opisane w `.env.example`)."
+      - "Decyzja zapisana w README: czy surowe dane trzymamy w repo/Git LFS (jeśli licencja pozwala), czy tylko skrypt."
+      - "Notebook `notebooks/01_eda.ipynb`: liczba rekordów per miesiąc i miasto, % braków per kolumna, liczba duplikatów między miesiącami, histogram ceny i ceny/m²."
+      - "Lista proponowanych reguł czyszczenia i progów outlierów (min. 5 punktów) wrzucona do issue T06."
+
+  - id: T03
+    title: "Kontrakt danych i API (schematy)"
+    owners: [julian]
+    due: "2026-12-08"
+    milestone: M1
+    critical: true
+    blocked_by: [T01]
+    blocks: [T06, T09, T12, T13]
+    description: >-
+      Jeden plik ze schematami, z którego korzystają wszyscy: kolumny danych
+      po przetworzeniu (nazwy, typy, zakresy) oraz wejście i wyjście API. To
+      pozwala Frankowi i Kacprowi budować API i UI równolegle z modelem, na
+      sztucznym modelu. Do rozstrzygnięcia tutaj: cena za m² nie może być
+      cechą (wyciek targetu); ewentualnie target = cena/m², a wynik × metraż.
+    acceptance:
+      - "`src/flatvalue/app/api/schemas.py`: Pydantic `ApartmentFeatures` (miasto, metraż, pokoje, piętro, rok budowy, odległości, winda/balkon/parking) z walidacją zakresów."
+      - "`PredictionResponse`: cena PLN, wersja modelu, wersja danych, lista wkładów SHAP (cecha, wartość)."
+      - "Dokument `docs/data_contract.md` z listą kolumn przetworzonych danych, typami i zakresami."
+      - "Przykładowy request i response w JSON w `docs/`."
+      - "Zaakceptowane przez Franka i Kacpra w PR (komentarz „OK”)."
+
+  - id: T04
+    title: "CI w GitHub Actions: lint, pylint ≥ 8, pytest"
+    owners: [franek]
+    due: "2026-12-09"
+    milestone: M1
+    critical: false
+    blocked_by: [T01]
+    blocks: [T20]
+    description: >-
+      Workflow uruchamiany na każdy PR i push do `main`: lint, pylint z
+      progiem, testy. Od tego dnia nic nie wchodzi do `main` bez zielonego CI.
+    acceptance:
+      - "`.github/workflows/ci.yml` odpala ruff, black `--check`, `pylint src --fail-under=8`, `pytest`."
+      - "Cache zależności; cały job trwa < 5 min."
+      - "CI ustawiony jako wymagany check w ochronie `main`."
+      - "Badge statusu CI w README."
+
+  - id: T05
+    title: "Docker Compose + serwer MLflow"
+    owners: [julian]
+    due: "2026-12-10"
+    milestone: M1
+    critical: false
+    blocked_by: [T01]
+    blocks: [T10, T12, T23]
+    description: >-
+      Szkielet uruchomienia jedną komendą: trzy serwisy (mlflow, api, ui) na
+      wspólnej sieci, wolumeny na artefakty i dane. API i UI na tym etapie to
+      „hello world”.
+    acceptance:
+      - "`docker compose up --build` startuje mlflow (port 5000), api (8000), ui (8501) na czystym klonie."
+      - "MLflow z backendem SQLite i artefaktami na wolumenie; dane przetrwają `docker compose down`."
+      - "Konfiguracja przez `.env` (porty, `MLFLOW_TRACKING_URI`), brak hardcodowanych ścieżek."
+      - "Healthchecki dla każdego serwisu; api czeka na mlflow."
+      - "Obrazy oparte na `python:3.11-slim`, każdy < 1,5 GB."
+
+  - id: T06
+    title: "Czyszczenie, deduplikacja, outliery"
+    owners: [franek]
+    due: "2026-12-12"
+    milestone: M2
+    critical: true
+    blocked_by: [T02, T03]
+    blocks: [T07, T08]
+    description: >-
+      Moduł zamienia surowe pliki miesięczne w jedną tabelę bez duplikatów
+      między miesiącami i bez wartości odstających. Wynik ma około 93 tys.
+      ofert (liczba z propozycji projektu).
+    acceptance:
+      - "`python -m flatvalue.data.clean` zapisuje `data/interim/clean.parquet`; czyste funkcje, każda robi jedną rzecz."
+      - "Deduplikacja po identyfikatorze oferty; zostaje pierwsze wystąpienie, z kolumną `month`."
+      - "Outliery usuwane wg progów z `configs/data.yaml` (nie hardcodowane), log ile rekordów odpadło i dlaczego."
+      - "Liczba rekordów po czyszczeniu w przedziale 85–100 tys.; inaczej opisane w PR dlaczego."
+      - "Testy jednostkowe dla deduplikacji i filtra outlierów na małym DataFrame."
+
+  - id: T07
+    title: "Feature engineering"
+    owners: [franek]
+    due: "2026-12-14"
+    milestone: M2
+    critical: true
+    blocked_by: [T06]
+    blocks: [T10, T11]
+    description: >-
+      Nowe cechy z propozycji: wiek budynku, flagi udogodnień, kodowanie
+      miasta. Cena za m² liczona tylko do analizy i filtrowania outlierów, nie
+      jako wejście modelu (wyciek targetu).
+    acceptance:
+      - "`python -m flatvalue.data.features` zapisuje `data/processed/features.parquet` zgodny z kontraktem T03."
+      - "`building_age = rok oferty − rok budowy`; braki obsłużone w udokumentowany sposób."
+      - "Ta sama funkcja buduje cechy dla treningu i dla requestu API (jedno źródło prawdy)."
+      - "Test: na wejściu z T03 funkcja zwraca dokładnie kolumny z kontraktu, w tej samej kolejności."
+
+  - id: T08
+    title: "Partie miesięczne i wersje danych"
+    owners: [julian]
+    due: "2026-12-14"
+    milestone: M2
+    critical: false
+    blocked_by: [T06]
+    blocks: [T10, T11, T18]
+    description: >-
+      Dzielimy dane na miesiące, żeby symulować napływ nowych danych.
+      Początkowy model trenuje się na 08–12.2023, kolejne miesiące przychodzą
+      jako nowe partie.
+    acceptance:
+      - "`data/batches/2023-08.parquet` … `2024-06.parquet` (11 plików) + `manifest.json` z liczbą rekordów i hashem SHA-256 każdej partii."
+      - "Wersja danych = hash zbioru partii użytych do treningu; logowana w MLflow przy każdym runie."
+      - "Konfiguracja okna treningowego i ewaluacyjnego w `configs/train.yaml`."
+      - "Skrypt `simulate_new_batch` „wypuszcza” kolejny miesiąc do `data/incoming/`."
+
+  - id: T09
+    title: "Walidacja jakości danych (Pandera)"
+    owners: [kacper]
+    due: "2026-12-16"
+    milestone: M2
+    critical: false
+    blocked_by: [T03]
+    blocks: [T18, T19]
+    description: >-
+      Schemat Pandera budowany z kontraktu T03. Każda nowa partia przechodzi
+      walidację przed treningiem; zła partia zatrzymuje pipeline.
+    acceptance:
+      - "`flatvalue.data.validate.validate_batch(df)` zwraca raport (OK / lista błędów) zamiast rzucać wyjątkiem."
+      - "Sprawdzane: typy, zakresy, dozwolone miasta, max % braków per kolumna, brak duplikatów."
+      - "Test z celowo zepsutą partią (np. ujemny metraż) daje status FAIL z czytelną przyczyną."
+      - "Raport zapisywany jako JSON obok partii."
+
+  - id: T10
+    title: "Baseline AutoML (PyCaret) + plik konfiguracji"
+    owners: [julian]
+    due: "2026-12-16"
+    milestone: M3
+    critical: true
+    blocked_by: [T05, T07, T08]
+    blocks: [T11]
+    description: >-
+      PyCaret porównuje kilkanaście algorytmów regresji na tym samym podziale
+      czasowym co model docelowy. Konfiguracja AutoML jest plikiem w repo,
+      zgodnie z propozycją.
+    acceptance:
+      - "`configs/automl.yaml` (lista modeli, metryka sortowania, seed, fold strategy) czytany przez `train_baseline.py`."
+      - "`make baseline` loguje do MLflow tabelę porównania (min. 10 algorytmów) i najlepszy model jako run `baseline`."
+      - "Ewaluacja na miesiącu późniejszym niż dane treningowe (np. trening 08–12.2023, test 01.2024)."
+      - "MAE i MAPE baseline'u zapisane w issue T11 jako próg do pobicia."
+
+  - id: T11
+    title: "LightGBM + Optuna + ewaluacja czasowa"
+    owners: [julian]
+    due: "2026-12-19"
+    milestone: M3
+    critical: true
+    blocked_by: [T10]
+    blocks: [T14, T15]
+    description: >-
+      Model docelowy. Optuna stroi hiperparametry na walidacji czasowej,
+      finalna ocena na kolejnym miesiącu. Każdy run w MLflow z parametrami,
+      metrykami, wersją danych i artefaktem modelu.
+    acceptance:
+      - "`make train` trenuje LightGBM z Optuna (liczba prób w `configs/train.yaml`, domyślnie 50) w < 10 min na CPU."
+      - "MLflow run zawiera: hiperparametry, MAE, MAPE, tag `data_version` z T08, sygnaturę modelu, wykres feature importance."
+      - "MAE na miesiącu testowym niższe niż baseline z T10 (albo opisane w PR, dlaczego nie)."
+      - "Model zarejestrowany w MLflow Model Registry jako `flatvalue`."
+      - "Seed ustawiony wszędzie; dwa uruchomienia dają te same metryki."
+
+  - id: T12
+    title: "FastAPI: /predict, /health, /model-info"
+    owners: [franek]
+    due: "2026-12-18"
+    milestone: M3
+    critical: false
+    blocked_by: [T03, T05]
+    blocks: [T15, T17, T21]
+    description: >-
+      Serwis REST na schematach z T03. Model ładowany przez interfejs
+      `ModelLoader`: najpierw `StubModelLoader` (stała cena), potem
+      `MlflowModelLoader` czytający alias `champion` (podłączenie po T14).
+    acceptance:
+      - "`POST /predict` przyjmuje `ApartmentFeatures`, zwraca `PredictionResponse`; złe dane → 422 z czytelnym błędem."
+      - "`GET /health` i `GET /model-info` (nazwa, wersja, alias, data_version, metryki)."
+      - "Wybór loadera przez zmienną środowiskową; zero logiki ML w warstwie API."
+      - "Swagger pod `/docs` z przykładowym requestem."
+      - "Testy z `TestClient` dla 200, 422 i health."
+
+  - id: T13
+    title: "Streamlit UI na stubie API"
+    owners: [kacper]
+    due: "2026-12-18"
+    milestone: M3
+    critical: false
+    blocked_by: [T03]
+    blocks: [T16]
+    description: >-
+      Formularz z polami z kontraktu T03, wywołanie API i wyświetlenie ceny.
+      Do czasu T12 można mockować odpowiedź z przykładowego JSON z T03.
+    acceptance:
+      - "Formularz: miasto (lista), metraż, pokoje, piętro, rok budowy, odległości, checkboxy winda/balkon/parking."
+      - "Walidacja po stronie UI spójna z zakresami z T03."
+      - "Wynik: cena PLN sformatowana (np. 645 000 zł), wersja modelu w stopce."
+      - "Adres API z `API_URL` w env; czytelny komunikat, gdy API nie odpowiada."
+      - "Brak logiki ML w UI, tylko wywołania HTTP."
+
+  - id: T14
+    title: "Model Registry: champion/challenger i porównanie"
+    owners: [julian]
+    due: "2026-12-21"
+    milestone: M3
+    critical: true
+    blocked_by: [T11]
+    blocks: [T17, T19]
+    description: >-
+      Moduł `registry.py` obsługuje aliasy MLflow. Nowy model dostaje
+      `challenger`, skrypt porównuje go z `champion` na najnowszym miesiącu i
+      wydaje werdykt.
+    acceptance:
+      - "Funkcje: `register_challenger(run_id)`, `compare(champion, challenger, eval_batch)`, `promote(version)`."
+      - "Reguła promocji w configu, np. challenger wygrywa, gdy MAE niższe o ≥ 1%."
+      - "Porównanie zapisuje raport (Markdown + JSON) z MAE/MAPE obu modeli."
+      - "Pierwszy model z T11 ustawiony jako `champion`; `MlflowModelLoader` w API go ładuje."
+
+  - id: T15
+    title: "SHAP: moduł + /explain"
+    owners: [franek]
+    owner_note: "review: Julian"
+    due: "2026-12-21"
+    milestone: M3
+    critical: false
+    blocked_by: [T11, T12]
+    blocks: [T16]
+    description: >-
+      `TreeExplainer` dla LightGBM zwraca wkład każdej cechy w PLN dla jednej
+      predykcji. Wynik w odpowiedzi `/predict` albo w osobnym `/explain`.
+    acceptance:
+      - "`explain.py` zwraca listę (cecha, wkład PLN) posortowaną po wartości bezwzględnej."
+      - "Suma wkładów + wartość bazowa = predykcja (tolerancja 1 PLN), sprawdzone testem."
+      - "Czas odpowiedzi API z SHAP < 500 ms dla jednego mieszkania."
+
+  - id: T16
+    title: "UI: wykres SHAP i integracja z API"
+    owners: [kacper]
+    due: "2026-12-22"
+    milestone: M3
+    critical: false
+    blocked_by: [T13, T15]
+    blocks: [T21, T23]
+    description: >-
+      Pod ceną wykres, które cechy podniosły lub obniżyły wycenę. UI rozmawia
+      z prawdziwym API w Docker Compose.
+    acceptance:
+      - "Wykres waterfall lub poziome słupki: top 8 cech, zielone podnoszą, czerwone obniżają, wartości w PLN."
+      - "Jedno zdanie podsumowania, np. „Najbardziej podnosi cenę: lokalizacja (+82 000 zł)”."
+      - "Pełny przepływ w `docker compose up`: formularz → API → champion → cena + SHAP."
+
+  - id: T17
+    title: "Logowanie predykcji (wersja modelu + danych)"
+    owners: [franek]
+    due: "2026-12-22"
+    milestone: M3
+    critical: false
+    blocked_by: [T12, T14]
+    blocks: [T23]
+    description: >-
+      Każda predykcja jest powiązana z wersją modelu i danych, co obiecuje
+      propozycja projektu.
+    acceptance:
+      - "Każdy request zapisuje: timestamp, wejście, cenę, `model_version`, `data_version`, `request_id`."
+      - "Zapis do SQLite/JSONL na wolumenie, ścieżka z env."
+      - "`request_id` zwracany w odpowiedzi API."
+      - "Test: po wywołaniu `/predict` w logu jest rekord z poprawną wersją modelu."
+
+  - id: T18
+    title: "Detekcja driftu (Evidently)"
+    owners: [julian]
+    due: "2026-12-22"
+    milestone: M4
+    critical: false
+    blocked_by: [T08, T09]
+    blocks: [T19]
+    description: >-
+      Evidently (albo własny test PSI/KS, jeśli Evidently konfliktuje z
+      zależnościami PyCaret) porównuje rozkłady cech i ceny nowej partii z
+      danymi referencyjnymi.
+    acceptance:
+      - "`drift.py` zwraca: drift tak/nie, % cech z driftem, listę cech z wartością testu."
+      - "Progi w `configs/monitoring.yaml`."
+      - "Raport HTML zapisywany jako artefakt MLflow runu retreningu."
+      - "Test na partii sztucznie przesuniętej (np. ceny × 1,2) wykrywa drift; na tej samej partii nie wykrywa."
+
+  - id: T19
+    title: "Pipeline retreningu (jedna komenda)"
+    owners: [julian]
+    due: "2026-12-27"
+    milestone: M4
+    critical: true
+    blocked_by: [T09, T14, T18]
+    blocks: [T20, T22]
+    description: >-
+      Orkiestrator łączy walidację, drift, trening challengera i porównanie w
+      jedno polecenie. Zwykły moduł Pythona wywołujący funkcje z
+      data/model/monitoring, bez Airflow ani Prefect.
+    acceptance:
+      - "`make retrain BATCH=2024-01` (lub `python -m flatvalue.pipeline.retrain --batch 2024-01`) przechodzi cały przepływ."
+      - "Każdy krok loguje do jednego parent runu MLflow (nested runs dla kroków)."
+      - "Pipeline jest idempotentny: drugie uruchomienie na tej samej partii nie tworzy duplikatu modelu."
+      - "Wynik końcowy w `reports/retrain_<batch>.md`: walidacja, drift, metryki obu modeli, decyzja."
+      - "Działa wewnątrz kontenera (`docker compose run api make retrain …`)."
+
+  - id: T20
+    title: "Promocja modelu przez PR (GitOps)"
+    owners: [julian]
+    due: "2026-12-29"
+    milestone: M4
+    critical: true
+    blocked_by: [T04, T19]
+    blocks: [T25]
+    description: >-
+      Zdanie z propozycji: „lepszy model trafia do użycia przez zatwierdzenie
+      zmian w repozytorium”. MLflow działa lokalnie, więc GitHub Actions go
+      nie widzi: pipeline otwiera PR z maszyny lokalnej, CI waliduje PR, a
+      synchronizacja aliasu dzieje się lokalnie po merge. Źródłem prawdy o
+      championie jest `configs/champion.yaml`.
+    acceptance:
+      - "Gdy challenger wygrywa, pipeline tworzy branch `promote/<batch>`, zmienia `champion.yaml` (wersja modelu, run_id, data_version, metryki) i otwiera PR przez `gh pr create` z raportem w opisie."
+      - "Gdy challenger przegrywa: brak PR, raport mówi dlaczego."
+      - "Workflow `.github/workflows/promotion-check.yml` waliduje `champion.yaml` (schemat, metryki challengera lepsze niż poprzednie) na PR."
+      - "`make sync-champion` po merge ustawia alias `champion` na wersję z pliku; API przeładowuje model bez restartu kontenera (endpoint `/reload` albo sprawdzanie aliasu co N sekund)."
+      - "Rollback = revert PR + `make sync-champion`; opisane w README."
+
+  - id: T21
+    title: "Testy jednostkowe i API"
+    owners: [kacper]
+    due: "2026-12-28"
+    milestone: M5
+    critical: false
+    blocked_by: [T12, T16]
+    blocks: [T24]
+    description: >-
+      Uzupełnienie testów, które autorzy tasków napisali przy okazji, do
+      sensownego pokrycia. Testy nie wymagają MLflow ani danych z Kaggle
+      (fixtures z małym DataFrame i stub modelu).
+    acceptance:
+      - "Pokrycie `pytest --cov=src` ≥ 60%; raport w CI."
+      - "Każdy moduł w `data/`, `model/`, `monitoring/` ma min. 1 test."
+      - "Test integracyjny API: predict → log predykcji → model-info."
+      - "Cały zestaw przechodzi w CI w < 3 min."
+
+  - id: T22
+    title: "README, docstringi, diagram architektury"
+    owners: [kacper]
+    owner_note: "szkic od 18.12, final po T19"
+    due: "2026-12-30"
+    milestone: M5
+    critical: false
+    blocked_by: [T19]
+    blocks: [T26]
+    description: >-
+      Wymaganie wprost z oceny: README z wymaganiami i metodą uruchomienia
+      plus komentarze w kodzie. Szkic zaczyna się po T13, a każdy owner
+      dopisuje sekcję swojego modułu w swoim PR.
+    acceptance:
+      - "README: opis aplikacji, wymagania (Docker, Python 3.11, token Kaggle), quickstart w ≤ 5 komendach, opis każdego `make`, struktura repo, opis pipeline'u MLOps, rollback."
+      - "Diagram architektury (serwisy + przepływ danych) w `docs/`."
+      - "Każda publiczna funkcja ma docstring (Google style); pylint nie zgłasza `missing-docstring`."
+      - "Osoba spoza zespołu uruchamia projekt wyłącznie z README (wynik zapisany w issue)."
+
+  - id: T23
+    title: "Test przenośności na czystych maszynach"
+    owners: [franek]
+    due: "2026-12-30"
+    milestone: M5
+    critical: false
+    blocked_by: [T05, T16, T17]
+    blocks: [T26]
+    description: >-
+      20% oceny. Sprawdzamy świeży klon na trzech systemach, a nie na
+      laptopie, na którym wszystko powstało.
+    acceptance:
+      - "Świeży klon + `docker compose up --build` działa na Linux, macOS (Apple Silicon) i Windows (WSL2); wynik każdego w tabeli w issue."
+      - "Obrazy budują się na `linux/amd64` i `linux/arm64`."
+      - "Pierwsze uruchomienie bez wytrenowanego modelu daje czytelny komunikat i instrukcję (`make train`), a nie stack trace."
+      - "Wszystkie wersje zależności przypięte (lockfile); brak ścieżek absolutnych w kodzie."
+
+  - id: T24
+    title: "Przegląd jakości kodu (pylint, refaktor)"
+    owners: [franek]
+    owner_note: "każdy poprawia swoje moduły"
+    due: "2026-12-30"
+    milestone: M5
+    critical: false
+    blocked_by: [T21]
+    blocks: [T26]
+    description: >-
+      Cel to zapas nad progiem: pylint 9+ zamiast 8,0, żeby drobne zmiany w
+      styczniu nie zrzuciły oceny.
+    acceptance:
+      - "`pylint src` ≥ 9,0 (wymaganie 8); wyłączenia reguł tylko punktowo z komentarzem dlaczego."
+      - "Brak zduplikowanego kodu (pylint `duplicate-code` czysty)."
+      - "Nazwy zmiennych i funkcji opisowe, po angielsku, zgodne z PEP 8."
+      - "Brak martwego kodu, notebooków z błędami i plików tymczasowych w repo."
+
+  - id: T25
+    title: "Scenariusz demo: 3 partie, drift, retrening"
+    owners: [julian]
+    due: "2026-12-31"
+    milestone: M5
+    critical: true
+    blocked_by: [T20]
+    blocks: [T26]
+    description: >-
+      Powtarzalny scenariusz na prezentację, który pokazuje cały cykl życia
+      modelu w kilka minut.
+    acceptance:
+      - "`make demo` puszcza 3 kolejne miesiące: min. jedna partia z driftem, min. jedna promocja i jedna odrzucona."
+      - "Cały scenariusz trwa < 10 min na laptopie."
+      - "W MLflow widać historię wersji modelu i aliasy; w repo 1+ zmergowany PR promocji."
+
+  - id: T26
+    title: "Release v1.0 i code freeze"
+    owners: [julian]
+    due: "2026-12-31"
+    milestone: M5
+    critical: true
+    blocked_by: [T22, T23, T24, T25]
+    blocks: [T27]
+    description: >-
+      Zamrożenie kodu. Od 01.01 do `main` wchodzą tylko poprawki błędów.
+    acceptance:
+      - "Wszystkie issue M1–M5 zamknięte; CI zielony na `main`."
+      - "Tag `v1.0.0` + GitHub Release z changelogiem."
+      - "Od tej chwili do `main` tylko PR z etykietą `bugfix`."
+
+  - id: T27
+    title: "Prezentacja i skrypt demo"
+    owners: [kacper]
+    owner_note: "treść techniczna: Julian"
+    due: "2027-01-10"
+    milestone: M6
+    critical: false
+    blocked_by: [T26]
+    blocks: [T28]
+    description: >-
+      Slajdy i scenariusz prezentacji (terminy prezentacji: 14.01 i 21.01).
+    acceptance:
+      - "Slajdy (≤ 12): problem, dane, architektura, model i metryki vs baseline, pipeline MLOps, demo, wnioski."
+      - "Skrypt demo krok po kroku z podziałem, kto co mówi i pokazuje."
+      - "Plan B: nagranie ekranu demo na wypadek awarii na żywo."
+
+  - id: T28
+    title: "Próba prezentacji i bufor na poprawki"
+    owners: [julian, franek, kacper]
+    due: "2027-01-12"
+    milestone: M6
+    critical: false
+    blocked_by: [T27]
+    blocks: []
+    description: >-
+      Próba generalna i ostatnie poprawki przed oddaniem projektu (13.01).
+    acceptance:
+      - "Jedna pełna próba na czystym klonie, z pomiarem czasu."
+      - "Poprawki z próby zmergowane do 13.01, 23:59; tag `v1.0.x`."

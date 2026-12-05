@@ -1,0 +1,10 @@
+# Source of truth for the model served by the API (GitOps).
+# Changed only through a `promote/<batch>` pull request opened by the
+# retraining pipeline; `make sync-champion` copies it to the MLflow alias.
+# Empty until the first model is promoted (T14, T20).
+
+model_name: flatvalue
+version: null
+run_id: null
+data_version: null
+metrics: {}

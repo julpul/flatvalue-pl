@@ -1,0 +1,124 @@
+[build-system]
+requires = ["hatchling>=1.27"]
+build-backend = "hatchling.build"
+
+[project]
+name = "flatvalue"
+dynamic = ["version"]
+description = "FlatValue PL - apartment price estimation for Polish cities with an MLOps retraining pipeline."
+readme = "README.md"
+requires-python = ">=3.11,<3.12"
+# Versions are pinned on purpose (portability is 20% of the grade).
+# numpy / pandas / scikit-learn / matplotlib are held back by PyCaret 3.3.2
+# (see "Decyzje techniczne" in README.md) - do not bump them in isolation.
+dependencies = [
+    # data
+    "numpy==1.26.4",
+    "pandas==2.1.4",
+    # pyarrow 26+ needs NumPy 2 at import time (not declared in its metadata).
+    "pyarrow==25.0.1",
+    "pandera==0.36.0",
+    "kaggle==2.2.5",
+    # model
+    "scikit-learn==1.4.2",
+    "lightgbm==4.7.0",
+    "optuna==5.1.0",
+    "shap==0.49.1",
+    "matplotlib==3.7.5",
+    # mlops
+    "mlflow==3.18.0",
+    "evidently==0.7.23",
+    # api
+    "fastapi==0.165.2",
+    "uvicorn[standard]==0.55.0",
+    "pydantic==2.14.4",
+    # config
+    "pyyaml==6.0.4",
+    "python-dotenv==1.2.4",
+]
+
+[project.optional-dependencies]
+# Streamlit frontend - talks to the API over HTTP only.
+ui = [
+    "streamlit==1.68.0",
+    "requests==2.34.2",
+    "plotly==5.24.1",
+]
+# AutoML baseline (T10). Kept out of the core so that runtime images stay small.
+automl = [
+    "pycaret==3.3.2",
+    # Imported by scikit-plot (a PyCaret dependency) but missing from its metadata.
+    "six==1.17.0",
+]
+
+[dependency-groups]
+dev = [
+    "black==26.10.1",
+    "ruff==0.17.6",
+    "pylint==4.1.5",
+    "pytest==9.2.0",
+    "pytest-cov==7.1.0",
+    "pre-commit==4.7.0",
+    "httpx==0.29.0",
+    "ipykernel==7.4.0",
+]
+
+[tool.hatch.version]
+path = "src/flatvalue/__init__.py"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/flatvalue"]
+
+# --- formatting / linting ---------------------------------------------------
+
+[tool.black]
+line-length = 88
+target-version = ["py311"]
+
+[tool.ruff]
+line-length = 88
+target-version = "py311"
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = [
+    "E",   # pycodestyle errors
+    "W",   # pycodestyle warnings
+    "F",   # pyflakes
+    "I",   # import order
+    "N",   # PEP 8 naming
+    "D",   # docstrings
+    "UP",  # modern syntax
+    "B",   # likely bugs
+    "SIM", # simplifications
+]
+
+[tool.ruff.lint.pydocstyle]
+convention = "google"
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["D"]
+
+[tool.pylint.main]
+fail-under = 8.0
+jobs = 0
+
+[tool.pylint.format]
+max-line-length = 88
+
+[tool.pylint.basic]
+# Conventional ML / pandas names.
+good-names = ["df", "X", "y", "i", "j", "k", "_"]
+
+# --- tests ------------------------------------------------------------------
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra"
+
+[tool.coverage.run]
+source = ["flatvalue"]
+branch = true
+
+[tool.coverage.report]
+show_missing = true

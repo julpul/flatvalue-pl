@@ -1,0 +1,106 @@
+# FlatValue PL
+
+Wycena mieszkań w polskich miastach: model ML (LightGBM) wystawiony przez
+FastAPI, z interfejsem w Streamlit, śledzeniem eksperymentów w MLflow
+i pipeline'em retreningu, który promuje lepszy model przez pull request.
+
+Projekt zaliczeniowy z przedmiotu SUML (PJATK).
+
+> **Status:** szkielet repozytorium (T01). Moduły w `src/flatvalue/` są
+> placeholderami – każdy ma w docstringu numer taska, w którym powstaje.
+
+## Wymagania
+
+- [uv](https://docs.astral.sh/uv/getting-started/installation/) – zarządza
+  Pythonem 3.11 i zależnościami (sam pobierze właściwą wersję Pythona)
+- `make`
+- Docker z Docker Compose – do `make up`
+- token Kaggle – do `make data`
+- tylko macOS: `brew install libomp` – LightGBM nie dołącza biblioteki OpenMP
+  do swojego pakietu i bez niej nie da się go zaimportować
+
+## Quickstart
+
+```bash
+git clone https://github.com/julpul/flatvalue-pl.git && cd flatvalue-pl
+cp .env.example .env    # uzupełnij KAGGLE_USERNAME i KAGGLE_KEY
+make install            # .venv z uv.lock + hooki pre-commit
+make test               # sanity check
+```
+
+## Komendy `make`
+
+| Komenda | Co robi | Dostępne od |
+| --- | --- | --- |
+| `make install` | tworzy `.venv` z `uv.lock` (ze wszystkimi extras) i instaluje hooki pre-commit | T01 |
+| `make lint` | `ruff check`, `black --check`, `pylint src --fail-under=8` | T01 |
+| `make format` | automatyczne poprawki: `ruff --fix` + `black` | T01 |
+| `make test` | `pytest` z raportem pokrycia | T01 |
+| `make data` | pobiera surowe dane z Kaggle do `data/raw/` | T02 |
+| `make train` | trenuje LightGBM + Optuna, loguje run do MLflow | T11 |
+| `make retrain BATCH=2024-01` | pipeline retreningu dla jednej partii miesięcznej | T19 |
+| `make up` | `docker compose up --build`: MLflow (5000), API (8000), UI (8501) | T05 |
+
+Komendy oznaczone późniejszym taskiem już istnieją, ale do czasu jego
+zmergowania kończą się komunikatem „not implemented yet”.
+
+## Struktura repozytorium
+
+```text
+src/flatvalue/
+  data/         download, clean, features, split, validate
+  model/        train_baseline, train, evaluate, registry, explain
+  monitoring/   drift
+  pipeline/     retrain
+  app/api/      main, schemas, model_loader      (FastAPI)
+  app/ui/       streamlit_app                    (Streamlit)
+configs/        automl.yaml, train.yaml, champion.yaml
+tests/          testy pytest
+docker/         Dockerfile'e serwisów
+scripts/github/ jednorazowy bootstrap milestone'ów i issues
+data/           dane lokalne – poza repo (.gitignore)
+```
+
+Warstwy zależą od siebie tylko w jedną stronę: `data` → `model` → `app`.
+`monitoring` i `pipeline` korzystają z `data` i `model`. Warstwa `app` nie
+zawiera logiki ML, a UI rozmawia z API wyłącznie po HTTP.
+
+## Decyzje techniczne
+
+**Python 3.11.** PyCaret 3.3.2 (ostatnie stabilne wydanie) wspiera Pythona
+3.9–3.11. Wersja jest przypięta w `.python-version` i w `requires-python`.
+
+**uv + lockfile.** Zależności bezpośrednie są przypięte co do wersji
+w `pyproject.toml`, a całe drzewo w `uv.lock`. `make install` odtwarza
+identyczne środowisko na każdej maszynie.
+
+**PyCaret trzyma w ryzach resztę stacku.** PyCaret 3.3.2 wymaga
+`numpy<1.27`, `pandas<2.2`, `scipy<=1.11.4`, `matplotlib<3.8` i (przez
+`sktime`) `scikit-learn` 1.4.x. Zamiast osobnego środowiska dla baseline'u
+cały projekt używa tych wersji – jedno środowisko i jeden lockfile są
+prostsze niż dwa. Z tymi pinami MLflow, Evidently, Pandera, SHAP i Streamlit
+instalują się i działają obok siebie (sprawdzone uruchomieniem każdej
+z bibliotek, nie tylko resolverem). Bez pinu `pycaret==3.3.2` resolver po cichu
+wybiera PyCaret 2.2.2 albo wersję alfa 4.0 – dlatego pin zostaje.
+
+Dwie pułapki, których metadane pakietów nie zgłaszają:
+
+- `pyarrow` 26+ wymaga NumPy 2 dopiero przy imporcie, więc przypinamy
+  `pyarrow==25.0.1` (ostatnia wersja działająca z NumPy 1.26);
+- `scikit-plot` (zależność PyCaret) importuje `six`, ale go nie deklaruje,
+  więc `six` jest dopisany do extras `automl`.
+
+**OpenMP dla LightGBM.** Na macOS trzeba doinstalować `libomp` (patrz
+Wymagania). W obrazach `python:3.11-slim` odpowiednikiem jest pakiet
+systemowy `libgomp1`.
+
+**Extras.** Rdzeń (`dependencies`) wystarcza do danych, treningu i API.
+`ui` dokłada Streamlit, `automl` dokłada PyCaret. Obrazy Dockera instalują
+tylko to, czego potrzebuje dany serwis.
+
+**Język.** Kod, komentarze, docstringi i commity po angielsku; README
+i dokumentacja w `docs/` po polsku.
+
+## Współpraca
+
+Branche, commity, review i Definition of Done: [CONTRIBUTING.md](CONTRIBUTING.md).

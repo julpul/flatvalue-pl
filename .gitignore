@@ -1,0 +1,42 @@
+# --- secrets ---
+.env
+.env.*
+!.env.example
+kaggle.json
+
+# --- data & artefacts (reproduced by `make data` / `make train`) ---
+data/*
+!data/.gitkeep
+mlruns/
+mlartifacts/
+mlflow.db
+*.parquet
+catboost_info/
+logs.log
+
+# --- python ---
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+build/
+dist/
+
+# --- tooling caches ---
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+.coverage.*
+coverage.xml
+htmlcov/
+.ipynb_checkpoints/
+
+# --- editors / OS ---
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+
+# --- project plan (internal working document, not part of the repo) ---
+SUML_projekt.pdf
