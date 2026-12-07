@@ -59,14 +59,7 @@ class KaggleDownloadError(RuntimeError):
 
 @dataclass(frozen=True)
 class DownloadSummary:
-    """Outcome of a single file within a download run.
-
-    Attributes:
-        file_name: base name of the downloaded (or skipped) CSV file.
-        status: ``downloaded`` or ``skipped`` (already present on disk).
-        rows: number of data rows in the file (excluding the header).
-        size_mb: file size in megabytes, rounded to two decimals.
-    """
+    """Outcome of a single file within a download run."""
 
     file_name: str
     status: str
