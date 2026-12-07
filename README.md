@@ -6,8 +6,9 @@ i pipeline'em retreningu, który promuje lepszy model przez pull request.
 
 Projekt zaliczeniowy z przedmiotu SUML (PJATK).
 
-> **Status:** szkielet repozytorium (T01). Moduły w `src/flatvalue/` są
-> placeholderami – każdy ma w docstringu numer taska, w którym powstaje.
+> **Status:** szkielet repozytorium (T01) + pobieranie danych i EDA (T02).
+> Pozostałe moduły w `src/flatvalue/` są placeholderami – każdy ma w
+> docstringu numer taska, w którym powstaje.
 
 ## Wymagania
 
@@ -15,7 +16,10 @@ Projekt zaliczeniowy z przedmiotu SUML (PJATK).
   Pythonem 3.11 i zależnościami (sam pobierze właściwą wersję Pythona)
 - `make`
 - Docker z Docker Compose – do `make up`
-- token Kaggle – do `make data`
+- token Kaggle – do `make data` (tylko do pierwszego pobrania i regeneracji –
+  patrz „Przechowywanie surowych danych”)
+- `git-lfs` – do odczytu surowych danych z repo (po `make install`:
+  `git lfs install`)
 - tylko macOS: `brew install libomp` – LightGBM nie dołącza biblioteki OpenMP
   do swojego pakietu i bez niej nie da się go zaimportować
 
@@ -44,6 +48,47 @@ make test               # sanity check
 Komendy oznaczone późniejszym taskiem już istnieją, ale do czasu jego
 zmergowania kończą się komunikatem „not implemented yet”.
 
+## Pobieranie danych (T02)
+
+`make data` pobiera miesięczne pliki **sprzedażowe** `apartments_pl_YYYY_MM.csv`
+(08.2023–06.2024, 11 plików) z zbioru
+[Apartment Prices in Poland](https://www.kaggle.com/datasets/krzysztofjamroz/apartment-prices-in-poland)
+(Krzysztof Jamroz, licencja **Apache 2.0**) do katalogu `data/raw/`. Komenda
+jest idempotentna – istniejące pliki są pomijane, więc ponowne uruchomienie
+niczego nie pobiera.
+
+```bash
+make data    # = uv run python -m flatvalue.data.download
+```
+
+### Konfiguracja tokenu Kaggle
+
+1. Wygeneruj token: kaggle.com → Settings → API → „Create New Token”.
+2. `cp .env.example .env` i uzupełnij `KAGGLE_USERNAME` oraz `KAGGLE_KEY`.
+
+Skrypt automatycznie ładuje `.env`; zmienne z powłoki/CI mają priorytet.
+Obsługiwane źródła poświadczeń (kolejność zgodna z Kaggle CLI): para
+`KAGGLE_USERNAME` + `KAGGLE_KEY` (ew. `kaggle.json`) oraz, dla kaggle ≥ 2.x,
+`KAGGLE_API_TOKEN`. Zbiór danych można nadpisać zmienną `KAGGLE_DATASET`.
+Sekrety trafiają wyłącznie do `.env` (git-ignorowany), nigdy do kodu.
+
+### Przechowywanie surowych danych (decyzja)
+
+Licencja zbioru (**Apache 2.0**) zezwala na redystrybucję, więc surowe pliki
+`data/raw/*.csv` są przechowywane w repozytorium przez **Git LFS**
+(reguła w `.gitattributes`):
+
+- świeży klon działa **bez tokenu Kaggle** (przenośność – T23: prowadzący
+  uruchamia projekt na czystej maszynie),
+- hook `check-added-large-files` (limit 1 MB) pozostaje zielony, bo do git
+  trafiają wskaźniki LFS, nie pliki.
+
+`make data` pozostaje ścieżką **bootstrap/regeneracji** – dla maszyn bez
+git-lfs albo gdy autor zbioru opublikuje nową wersję plików na Kaggle.
+Po pierwszym pobraniu pliki należy dopisać do repo (`git add data/raw/`).
+Wszystkie dane zgenerowane (`interim`, `processed`, `batches`, …) pozostają
+poza repo (`.gitignore`).
+
 ## Struktura repozytorium
 
 ```text
@@ -56,9 +101,10 @@ src/flatvalue/
   app/ui/       streamlit_app                    (Streamlit)
 configs/        automl.yaml, train.yaml, champion.yaml
 tests/          testy pytest
+notebooks/      01_eda.ipynb (EDA + reguły czyszczenia dla T06)
 docker/         Dockerfile'e serwisów
 scripts/github/ jednorazowy bootstrap milestone'ów i issues
-data/           dane lokalne – poza repo (.gitignore)
+data/           raw/ = CSV przez Git LFS; reszta lokalna (.gitignore)
 ```
 
 Warstwy zależą od siebie tylko w jedną stronę: `data` → `model` → `app`.
