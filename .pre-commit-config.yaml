@@ -34,3 +34,10 @@ repos:
         types: [python]
         files: ^src/
         require_serial: true
+      # Dataclass field names are self-explanatory - strip the redundant
+      # ``Attributes:`` docstring section (review feedback on T02).
+      - id: clean-attrs-docstrings
+        name: clean-attrs-docstrings
+        entry: uv run python scripts/hooks/clean_attrs_docstrings.py
+        language: system
+        types: [python]
