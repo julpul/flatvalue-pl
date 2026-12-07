@@ -1,0 +1,2 @@
+# Keeps data/raw/ in version control. The sales CSVs land here via `make data`
+# and are tracked through Git LFS (see .gitattributes).

@@ -5,8 +5,14 @@
 kaggle.json
 
 # --- data & artefacts (reproduced by `make data` / `make train`) ---
+# Exception: raw sales CSVs (Apache 2.0) are tracked via Git LFS so that a
+# fresh clone works without a Kaggle token - see .gitattributes and README.
 data/*
 !data/.gitkeep
+!data/raw/
+data/raw/*
+!data/raw/.gitkeep
+!data/raw/*.csv
 mlruns/
 mlartifacts/
 mlflow.db
