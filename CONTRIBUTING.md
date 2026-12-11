@@ -12,6 +12,29 @@ Jeden task = jedno issue = jeden branch = jeden PR.
 
 `main` jest chroniony: nie pushujemy do niego bezpośrednio.
 
+## CI
+
+`.github/workflows/ci.yml` odpala się na każdy PR i push do `main`. Jeden job
+`lint-and-test` robi to samo co `make lint` i `make test`: `ruff check`,
+`black --check`, `pylint src --fail-under=8`, `pytest`. Zależności instaluje
+`uv sync --locked --all-extras`, a cache uv (klucz: `uv.lock`) i Pythona
+skraca job do ok. 1–2 min.
+
+`lint-and-test` jest wymaganym checkiem w ochronie `main`, więc PR z czerwonym
+CI nie da się zmergować. Ustawienie (raz, przez admina repo, po pierwszym
+przebiegu CI):
+
+```bash
+gh api -X PUT repos/julpul/flatvalue-pl/branches/main/protection --input - <<'JSON'
+{
+  "required_status_checks": {"strict": true, "contexts": ["lint-and-test"]},
+  "enforce_admins": false,
+  "required_pull_request_reviews": {"required_approving_review_count": 1},
+  "restrictions": null
+}
+JSON
+```
+
 ## Konwencje
 
 | Co | Konwencja | Przykład |

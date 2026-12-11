@@ -1,0 +1,55 @@
+# Quality gate for every pull request and every push to main (T04).
+# Runs the same checks as `make lint` and `make test`, split into steps so a
+# failure points straight at the tool that complained.
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# A newer push to the same branch / PR cancels the run in progress.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  lint-and-test:
+    # The job name is the required status check in the `main` protection rule.
+    name: lint-and-test
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@v7
+        # Raw CSVs live in Git LFS; tests do not need them.
+        with:
+          lfs: false
+
+      - name: Set up uv with the dependency cache
+        uses: astral-sh/setup-uv@v10.4.2  # no floating major tag upstream
+        with:
+          version: "0.12.2"
+          enable-cache: true
+          cache-dependency-glob: uv.lock
+          cache-python: true
+
+      - name: Install dependencies from uv.lock
+        # Python 3.11 comes from .python-version; same environment as `make install`.
+        run: uv sync --locked --all-extras
+
+      - name: ruff
+        run: uv run ruff check --output-format=github .
+
+      - name: black --check
+        run: uv run black --check .
+
+      - name: pylint (fails below 8.0)
+        run: uv run pylint src --fail-under=8
+
+      - name: pytest
+        run: uv run pytest --cov --cov-report=term-missing
