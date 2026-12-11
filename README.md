@@ -92,6 +92,19 @@ Po pierwszym pobraniu pliki należy dopisać do repo (`git add data/raw/`).
 Wszystkie dane zgenerowane (`interim`, `processed`, `batches`, …) pozostają
 poza repo (`.gitignore`).
 
+## Przetwarzanie danych
+
+Czyszczenie surowych plików miesięcznych (T06) realizuje reguły R1–R9 z EDA
+(`notebooks/01_eda.ipynb`, sekcja 9): deduplikację tego samego ogłoszenia
+między miesiącami, twarde filtry zakresów (`configs/data.yaml` - lustra
+kontraktu danych, testy pilnują synchronizacji), filtr plausiblejności ceny
+za m2 (tylko do czyszczenia, nigdy do modelu) oraz białą listę miast.
+Każda reguła loguje liczbę odrzuconych rekordów:
+
+```bash
+python -m flatvalue.data.clean   # data/raw/*.csv -> data/interim/clean.parquet
+```
+
 ## Uruchomienie w Dockerze
 
 ```bash
