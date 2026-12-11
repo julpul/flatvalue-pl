@@ -1,0 +1,7 @@
+{
+  "model_name": "flatvalue",
+  "model_version": "3",
+  "alias": "champion",
+  "data_version": "9f2c4e1ab7d0",
+  "metrics": {"mae": 61250.0, "mape": 0.087}
+}

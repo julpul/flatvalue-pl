@@ -1,0 +1,11 @@
+{
+  "city": "krakow",
+  "square_meters": 38.0,
+  "rooms": 2,
+  "floor": 0,
+  "build_year": 1975,
+  "centre_distance": 3.4,
+  "has_parking_space": false,
+  "has_balcony": true,
+  "has_elevator": false
+}
