@@ -105,6 +105,7 @@ notebooks/      01_eda.ipynb (EDA + reguły czyszczenia dla T06)
 docker/         Dockerfile'e serwisów
 scripts/github/ jednorazowy bootstrap milestone'ów i issues
 data/           raw/ = CSV przez Git LFS; reszta lokalna (.gitignore)
+docs/           data_contract.md (kontrakt danych i API) + examples/*.json
 ```
 
 Warstwy zależą od siebie tylko w jedną stronę: `data` → `model` → `app`.

@@ -1,0 +1,19 @@
+{
+  "city": "warszawa",
+  "square_meters": 54.5,
+  "rooms": 3,
+  "floor": 4,
+  "floor_count": 8,
+  "build_year": 2008,
+  "centre_distance": 6.2,
+  "school_distance": 0.4,
+  "clinic_distance": 0.9,
+  "post_office_distance": 0.5,
+  "kindergarten_distance": 0.3,
+  "restaurant_distance": 0.2,
+  "college_distance": 1.1,
+  "pharmacy_distance": 0.2,
+  "has_parking_space": true,
+  "has_balcony": true,
+  "has_elevator": true
+}
