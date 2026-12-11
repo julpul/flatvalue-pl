@@ -1,0 +1,30 @@
+# Outlier thresholds and I/O paths for the T06 cleaning step
+# (flatvalue.data.clean, rules R1-R9 from notebooks/01_eda.ipynb section 9).
+#
+# Range values mirror flatvalue.data.contract (single source of truth);
+# tests/test_clean.py fails if the two drift apart. The price-per-m2 window
+# (EDA rules R4/R5) and the critical-column list exist only here; the
+# contract forbids price/m2 as a model feature, but cleaning may use it
+# purely to drop implausible rows.
+
+io:
+  raw_dir: data/raw
+  file_pattern: "apartments_pl_*.csv"
+  output: data/interim/clean.parquet
+
+# Rows with a missing value here are unusable for modeling (rule R7).
+critical_columns: [city, price, squareMeters, rooms]
+
+# Hard range filters (rules R2, R3, R6); bounds are inclusive unless
+# ``min_exclusive`` is set. Missing values pass through - only the T07
+# imputation step (rule R8) deals with them.
+range_filters:
+  squareMeters: {min: 15.0, max: 500.0}          # R2: area in m2
+  rooms: {min: 1, max: 10}                       # R6
+  floor: {min: 0, max: 100}                      # R6
+  floorCount: {min: 1, max: 100}                 # R6
+  buildYear: {min: 1850, max: 2026}              # R6, cap = contract.MAX_BUILD_YEAR
+  price: {min: 0.0, min_exclusive: true, max: 30000000.0}  # R3, total price in PLN
+
+# Plausibility window for price / squareMeters (EDA-only, rules R4/R5).
+price_per_m2: {min: 1000.0, max: 60000.0}
