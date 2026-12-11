@@ -31,7 +31,7 @@ jobs:
           lfs: false
 
       - name: Set up uv with the dependency cache
-        uses: astral-sh/setup-uv@v10
+        uses: astral-sh/setup-uv@v10.4.2  # no floating major tag upstream
         with:
           version: "0.12.2"
           enable-cache: true
