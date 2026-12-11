@@ -1,5 +1,7 @@
 # FlatValue PL
 
+[![CI](https://github.com/julpul/flatvalue-pl/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/julpul/flatvalue-pl/actions/workflows/ci.yml)
+
 Wycena mieszkań w polskich miastach: model ML (LightGBM) wystawiony przez
 FastAPI, z interfejsem w Streamlit, śledzeniem eksperymentów w MLflow
 i pipeline'em retreningu, który promuje lepszy model przez pull request.
