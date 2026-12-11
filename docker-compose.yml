@@ -1,0 +1,83 @@
+# One-command stack (T05): `make up` or `docker compose up --build`.
+# Host ports and service URLs come from `.env` (see `.env.example`); every
+# variable has a default, so a fresh clone starts without a `.env` file.
+name: flatvalue
+
+x-healthcheck: &healthcheck
+  interval: 10s
+  timeout: 5s
+  retries: 6
+  start_period: 30s
+
+services:
+  mlflow:
+    build:
+      context: .
+      dockerfile: docker/mlflow.Dockerfile
+    image: flatvalue-mlflow
+    environment:
+      MLFLOW_ALLOWED_HOSTS: ${MLFLOW_ALLOWED_HOSTS:-mlflow,mlflow:5000,localhost,localhost:*,127.0.0.1,127.0.0.1:*}
+    ports:
+      - "${MLFLOW_PORT:-5000}:5000"
+    volumes:
+      # SQLite backend store + artifacts; survives `docker compose down`
+      # (only `docker compose down -v` deletes it).
+      - mlflow-data:/mlflow
+    networks: [flatvalue]
+    healthcheck:
+      <<: *healthcheck
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://localhost:5000/health', timeout=3)"
+
+  api:
+    build:
+      context: .
+      dockerfile: docker/api.Dockerfile
+    image: flatvalue-api
+    environment:
+      # Inside the network MLflow is reachable by its service name; the
+      # `MLFLOW_TRACKING_URI` in `.env` (localhost) is for tools run on the host.
+      MLFLOW_TRACKING_URI: ${DOCKER_MLFLOW_TRACKING_URI:-http://mlflow:5000}
+    ports:
+      - "${API_PORT:-8000}:8000"
+    depends_on:
+      mlflow:
+        condition: service_healthy
+    networks: [flatvalue]
+    healthcheck:
+      <<: *healthcheck
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://localhost:8000/health', timeout=3)"
+
+  ui:
+    build:
+      context: .
+      dockerfile: docker/ui.Dockerfile
+    image: flatvalue-ui
+    environment:
+      API_URL: ${DOCKER_API_URL:-http://api:8000}
+    ports:
+      - "${UI_PORT:-8501}:8501"
+    depends_on:
+      api:
+        condition: service_healthy
+    networks: [flatvalue]
+    healthcheck:
+      <<: *healthcheck
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://localhost:8501/_stcore/health', timeout=3)"
+
+volumes:
+  mlflow-data:
+
+networks:
+  flatvalue:
