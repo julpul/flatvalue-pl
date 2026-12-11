@@ -105,6 +105,15 @@ Każda reguła loguje liczbę odrzuconych rekordów:
 python -m flatvalue.data.clean   # data/raw/*.csv -> data/interim/clean.parquet
 ```
 
+Inżynieria cech (T07) przepuszcza dane przez jedno źródło prawdy
+`build_features` (`src/flatvalue/data/features.py`): kolumny, typy i
+kolejność dokładnie jak w kontrakcie, a braki niekrytyczne (R8) dopełnia
+medianami per miasto. Ta sama funkcja obsłuży później wnioskowanie API (T12):
+
+```bash
+python -m flatvalue.data.features   # data/interim/clean.parquet -> data/processed/features.parquet
+```
+
 ## Uruchomienie w Dockerze
 
 ```bash
