@@ -46,6 +46,7 @@ make test               # sanity check
 | `make train` | trenuje LightGBM + Optuna, loguje run do MLflow | T11 |
 | `make retrain BATCH=2024-01` | pipeline retreningu dla jednej partii miesięcznej | T19 |
 | `make up` | `docker compose up --build`: MLflow (5000), API (8000), UI (8501) | T05 |
+| `make down` | zatrzymuje stack; dane MLflow zostają w wolumenie | T05 |
 
 Komendy oznaczone późniejszym taskiem już istnieją, ale do czasu jego
 zmergowania kończą się komunikatem „not implemented yet”.
@@ -91,6 +92,36 @@ Po pierwszym pobraniu pliki należy dopisać do repo (`git add data/raw/`).
 Wszystkie dane zgenerowane (`interim`, `processed`, `batches`, …) pozostają
 poza repo (`.gitignore`).
 
+## Uruchomienie w Dockerze
+
+```bash
+make up                 # = docker compose up --build
+```
+
+| Serwis | Adres | Healthcheck | Obraz |
+| --- | --- | --- | --- |
+| MLflow (tracking + Model Registry) | <http://localhost:5000> | `/health` | `docker/mlflow.Dockerfile` |
+| API (FastAPI) | <http://localhost:8000/docs> | `/health` | `docker/api.Dockerfile` |
+| UI (Streamlit) | <http://localhost:8501> | `/_stcore/health` | `docker/ui.Dockerfile` |
+
+- Kolejność startu: `api` czeka, aż `mlflow` będzie zdrowy, a `ui` – aż `api`.
+- MLflow trzyma backend (SQLite) i artefakty w wolumenie `mlflow-data`, więc
+  dane przetrwają `make down` / `docker compose down`. Usuwa je dopiero
+  `docker compose down -v`.
+- Porty i adresy serwisów są w `.env` (`MLFLOW_PORT`, `API_PORT`, `UI_PORT`,
+  `DOCKER_MLFLOW_TRACKING_URI`, `DOCKER_API_URL`). Każda zmienna ma wartość
+  domyślną, więc świeży klon startuje bez pliku `.env`. Do kontenerów nie
+  trafia cały `.env` – tylko zmienne wymienione w `docker-compose.yml`, więc
+  token Kaggle zostaje na hoście.
+- **macOS:** port 5000 zajmuje AirPlay Receiver. Ustaw `MLFLOW_PORT=5050`
+  i `MLFLOW_TRACKING_URI=http://localhost:5050` w `.env` (albo wyłącz
+  AirPlay Receiver w ustawieniach systemu).
+- Obrazy bazują na `python:3.11-slim` i instalują wersje z `uv.lock`, ale
+  tylko to, czego potrzebuje dany serwis: MLflow – sam `mlflow`; API – web
+  stack, MLflow, LightGBM i SHAP (bez optuny, evidently, pandery); UI –
+  Streamlit, requests, plotly i pydantic. Rozmiary (`docker image ls`):
+  api ≈ 1,4 GB, mlflow ≈ 1,1 GB, ui ≈ 0,9 GB.
+
 ## Struktura repozytorium
 
 ```text
@@ -104,7 +135,7 @@ src/flatvalue/
 configs/        automl.yaml, train.yaml, champion.yaml
 tests/          testy pytest
 notebooks/      01_eda.ipynb (EDA + reguły czyszczenia dla T06)
-docker/         Dockerfile'e serwisów
+docker/         Dockerfile'e serwisów (mlflow, api, ui); stack w docker-compose.yml
 scripts/github/ jednorazowy bootstrap milestone'ów i issues
 data/           raw/ = CSV przez Git LFS; reszta lokalna (.gitignore)
 docs/           data_contract.md (kontrakt danych i API) + examples/*.json

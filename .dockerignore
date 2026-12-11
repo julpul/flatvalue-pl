@@ -1,0 +1,8 @@
+# Build context = repository root. Images need only pyproject.toml, uv.lock
+# and src/ - everything else stays out to keep builds fast and secrets out.
+*
+!pyproject.toml
+!uv.lock
+!src/
+**/__pycache__
+**/*.py[cod]

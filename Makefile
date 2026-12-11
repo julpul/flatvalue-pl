@@ -2,7 +2,7 @@
 # Requires: uv (https://docs.astral.sh/uv/), Docker for `make up`.
 
 .DEFAULT_GOAL := help
-.PHONY: help install lint format test data train retrain up
+.PHONY: help install lint format test data train retrain up down
 
 RUN := uv run
 
@@ -37,3 +37,6 @@ retrain: ## Run the retraining pipeline for one batch: make retrain BATCH=2024-0
 
 up: ## Start mlflow + api + ui with Docker Compose
 	docker compose up --build
+
+down: ## Stop the stack (MLflow data stays in the volume)
+	docker compose down
