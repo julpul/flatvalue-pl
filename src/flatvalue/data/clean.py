@@ -33,6 +33,9 @@ PROJECT_ROOT = Path(__file__).resolve().parents[3]
 #: Default path of the cleaning configuration.
 DEFAULT_CONFIG_PATH = PROJECT_ROOT / "configs" / "data.yaml"
 
+#: Raw column that identifies an offer across the monthly snapshots.
+ID_COLUMN = "id"
+
 #: Column rule labels for the drop log (EDA section 9 numbering).
 RANGE_RULE_LABELS = {
     "squareMeters": "R2_square_meters_out_of_range",
@@ -211,24 +214,27 @@ def load_raw_frame(config: CleaningConfig) -> pd.DataFrame:
 
 
 def dedupe_across_months(frame: pd.DataFrame) -> tuple[pd.DataFrame, int]:
-    """Drop repeated offers that sit in two monthly snapshots (rule R1).
+    """Drop repeated offers that sit in several monthly snapshots (rule R1).
 
-    The raw data has no offer id, so the offer identity is the whole row
-    minus ``month``; the earliest occurrence wins (files are read in month
-    order). pandas counts NaN as equal here, so rows with missing
-    attributes can collapse into one - same conservative posture as the
-    EDA would take with a real id.
+    An offer is identified by its ``id`` alone. Sellers change the price
+    while the listing is up, so comparing whole rows would keep the same
+    apartment several times and leak it from the training months into the
+    evaluation month. The earliest occurrence wins (files are read in month
+    order).
 
     Args:
-        frame: raw rows with a ``month`` column.
+        frame: raw rows with an ``id`` column, oldest month first.
 
     Returns:
         tuple[pd.DataFrame, int]: deduplicated frame and the drop count.
+
+    Raises:
+        ValueError: if the ``id`` column is missing.
     """
-    key_columns = [column for column in frame.columns if column != "month"]
-    before = len(frame)
-    deduplicated = frame.drop_duplicates(subset=key_columns, keep="first")
-    return deduplicated, before - len(deduplicated)
+    if ID_COLUMN not in frame.columns:
+        raise ValueError(f"raw data has no {ID_COLUMN!r} column to deduplicate by")
+    deduplicated = frame.drop_duplicates(subset=ID_COLUMN, keep="first")
+    return deduplicated, len(frame) - len(deduplicated)
 
 
 def _within_bounds(values: pd.Series, bounds: Bounds) -> pd.Series:
