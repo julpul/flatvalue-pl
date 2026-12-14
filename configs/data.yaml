@@ -23,7 +23,7 @@ range_filters:
   rooms: {min: 1, max: 10}                       # R6
   floor: {min: 0, max: 100}                      # R6
   floorCount: {min: 1, max: 100}                 # R6
-  buildYear: {min: 1850, max: 2026}              # R6, cap = contract.MAX_BUILD_YEAR
+  buildYear: {min: 1850, max: 2026}              # R6, cap <= contract.MAX_BUILD_YEAR
   price: {min: 0.0, min_exclusive: true, max: 30000000.0}  # R3, total price in PLN
 
 # Plausibility window for price / squareMeters (EDA-only, rules R4/R5).

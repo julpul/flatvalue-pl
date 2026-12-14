@@ -96,7 +96,7 @@ poza repo (`.gitignore`).
 
 Czyszczenie surowych plików miesięcznych (T06) realizuje reguły R1–R9 z EDA
 (`notebooks/01_eda.ipynb`, sekcja 9): deduplikację tego samego ogłoszenia
-między miesiącami, twarde filtry zakresów (`configs/data.yaml` - lustra
+między miesiącami (po kolumnie `id`, zostaje najwcześniejszy miesiąc), twarde filtry zakresów (`configs/data.yaml` - lustra
 kontraktu danych, testy pilnują synchronizacji), filtr plausiblejności ceny
 za m2 (tylko do czyszczenia, nigdy do modelu) oraz białą listę miast.
 Każda reguła loguje liczbę odrzuconych rekordów:

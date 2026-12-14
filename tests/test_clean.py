@@ -8,6 +8,7 @@ import pytest
 from flatvalue.data import clean, contract
 
 BASE_ROW = {
+    "id": "offer-1",
     "city": "warszawa",
     "squareMeters": 40.0,
     "rooms": 3,
@@ -75,7 +76,7 @@ def write_month(raw_dir: Path, month: str, rows: list[dict]) -> None:
 
 def test_dedupe_keeps_earliest_month() -> None:
     """R1: the same offer in two months collapses to its first month."""
-    frame = base_frame({}, {}, {"price": 7.0})
+    frame = base_frame({}, {}, {"id": "offer-2"})
     tagged = frame.copy()
     tagged.insert(0, "month", ["2023-08", "2023-09", "2023-10"])
     result, dropped = clean.dedupe_across_months(tagged)
@@ -83,14 +84,28 @@ def test_dedupe_keeps_earliest_month() -> None:
     assert result["month"].tolist() == ["2023-08", "2023-10"]
 
 
-def test_dedupe_keeps_offers_that_differ() -> None:
-    """R1: rows that differ in any attribute are not duplicates."""
-    frame = base_frame({"price": 1.0}, {"price": 2.0})
-    tagged = frame.copy()
-    tagged.insert(0, "month", "2023-08")
-    result, dropped = clean.dedupe_across_months(tagged)
+def test_dedupe_ignores_price_changes() -> None:
+    """R1: a re-priced offer is still the same offer, the first price stays."""
+    frame = base_frame({"price": 440_000.0}, {"price": 426_000.0})
+    frame.insert(0, "month", ["2023-11", "2024-01"])
+    result, dropped = clean.dedupe_across_months(frame)
+    assert dropped == 1
+    assert result["price"].tolist() == [440_000.0]
+
+
+def test_dedupe_keeps_identical_apartments_with_different_ids() -> None:
+    """R1: two offers with equal attributes but different ids both stay."""
+    frame = base_frame({"id": "offer-1"}, {"id": "offer-2"})
+    frame.insert(0, "month", "2023-08")
+    result, dropped = clean.dedupe_across_months(frame)
     assert dropped == 0
     assert len(result) == 2
+
+
+def test_dedupe_without_id_column_raises() -> None:
+    """R1: a snapshot without offer ids fails loudly."""
+    with pytest.raises(ValueError, match="'id'"):
+        clean.dedupe_across_months(base_frame({}).drop(columns="id"))
 
 
 def test_range_filter_drops_only_out_of_range() -> None:
@@ -176,9 +191,9 @@ def test_bundled_config_matches_contract() -> None:
     assert cfg.range_filters["rooms"] == contract.ROOMS_BOUNDS
     assert cfg.range_filters["floor"] == contract.FLOOR_BOUNDS
     assert cfg.range_filters["floorCount"] == contract.FLOOR_COUNT_BOUNDS
-    assert cfg.range_filters["buildYear"] == contract.Bounds(
-        contract.MIN_BUILD_YEAR, contract.MAX_BUILD_YEAR
-    )
+    # MAX_BUILD_YEAR moves with the calendar, the yaml cap does not.
+    assert cfg.range_filters["buildYear"].min_value == contract.MIN_BUILD_YEAR
+    assert cfg.range_filters["buildYear"].max_value <= contract.MAX_BUILD_YEAR
     assert cfg.range_filters["price"] == contract.PRICE_BOUNDS
     assert cfg.price_per_m2.min_value == 1000.0
     assert cfg.price_per_m2.max_value == 60_000.0
@@ -187,8 +202,24 @@ def test_bundled_config_matches_contract() -> None:
 def test_clean_end_to_end(tmp_path: Path) -> None:
     """Every rule fires correctly across two small monthly files."""
     raw = tmp_path / "raw"
-    write_month(raw, "2023-08", [{}, {}, {"squareMeters": 5.0}, {"buildYear": None}])
-    write_month(raw, "2023-09", [{}, {"price": 0.0}, {"city": "warsawa"}])
+    write_month(
+        raw,
+        "2023-08",
+        [
+            {"id": "kept"},
+            {"id": "too-small", "squareMeters": 5.0},
+            {"id": "no-year", "buildYear": None},
+        ],
+    )
+    write_month(
+        raw,
+        "2023-09",
+        [
+            {"id": "kept", "price": 480_000.0},
+            {"id": "free", "price": 0.0},
+            {"id": "typo", "city": "warsawa"},
+        ],
+    )
 
     config_path = tmp_path / "data.yaml"
     config_path.write_text(
@@ -199,10 +230,10 @@ def test_clean_end_to_end(tmp_path: Path) -> None:
     )
     report = clean.clean(clean.load_config(config_path))
 
-    assert report.rows_in == 7
+    assert report.rows_in == 6
     assert report.rows_out == 2
     assert report.dropped == {
-        "R1_duplicates_across_months": 2,
+        "R1_duplicates_across_months": 1,
         "R2_square_meters_out_of_range": 1,
         "R3_price_out_of_range": 1,
         "R9_city_not_whitelisted": 1,
