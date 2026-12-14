@@ -5,33 +5,26 @@ Reads ``data/interim/clean.parquet`` produced by :mod:`flatvalue.data.clean`
 contract (:mod:`flatvalue.data.contract`, ``docs/data_contract.md``): contract
 column names, dtypes and order, with no missing values.
 
-:func:`build_features` is the single source of truth for model inputs. The
-training pipeline calls it on the cleaned table; the API (T12) adapts a
-validated ``ApartmentFeatures`` request into a one-row frame with raw column
-names (renaming via :data:`PROCESSED_TO_RAW`) and pushes it through the same
-function, so training and inference never drift apart.
+Two steps, so that training and the API compute features identically:
 
-Missing values follow EDA rule R8 (only non-critical columns - critical ones,
-R7, are already gone after T06):
+1. :func:`fit_imputation` learns medians from the training months only and
+   saves them to ``data/processed/imputation.json``.
+2. :func:`build_features` uses those medians to turn raw rows into features -
+   a whole monthly batch or a single API request.
 
-* ``buildYear`` -> per-city median (global median as last resort) -> used to
-  compute ``building_age = offer year - buildYear``, clipped at 0 for
-  pre-sale / pre-completion offers.
-* ``floor``, ``floorCount``, ``centreDistance`` and the seven POI distance
-  columns -> per-city median, global median as last resort.
-* the three amenity columns: ``yes`` -> True, everything else (``no``,
-  missing) -> False (contract docs).
-
-Price per m2 is never a feature (target leakage, PLAN.md section 3.5); it
-lives only in the T06 outlier filter. The offer year comes from the ``month``
-column; API request rows are stamped with the current month by the caller.
+Missing values (EDA rule R8): numbers get the median of their city, amenity
+flags become False. Price per m2 is never a feature (target leakage).
+The offer year comes from ``month``; the API passes the current month.
 """
 
 import argparse
+import json
 import logging
+from dataclasses import asdict, dataclass
 from pathlib import Path
 
 import pandas as pd
+import yaml
 
 from flatvalue.data import contract
 
@@ -46,8 +39,11 @@ DEFAULT_INPUT = PROJECT_ROOT / "data" / "interim" / "clean.parquet"
 #: Default output consumed by the training pipeline (T10/T11).
 DEFAULT_OUTPUT = PROJECT_ROOT / "data" / "processed" / "features.parquet"
 
-#: Group column for the median imputations.
-IMPUTE_GROUP = "city"
+#: Default file with the medians, loaded later together with the model.
+DEFAULT_STATS = PROJECT_ROOT / "data" / "processed" / "imputation.json"
+
+#: Training configuration; its window decides which months the medians use.
+DEFAULT_TRAIN_CONFIG = PROJECT_ROOT / "configs" / "train.yaml"
 
 #: Processed column -> raw column rename table (shared with the API layer).
 PROCESSED_TO_RAW = {
@@ -63,156 +59,221 @@ PROCESSED_TO_RAW = {
 }
 
 #: Raw column -> processed column (inverse of :data:`PROCESSED_TO_RAW`).
-RAW_TO_CONTRACT = {raw: processed for processed, raw in PROCESSED_TO_RAW.items()}
+RAW_TO_PROCESSED = {raw: processed for processed, raw in PROCESSED_TO_RAW.items()}
 
-#: Raw columns every input frame must carry (``building_age`` is derived).
-REQUIRED_RAW_COLUMNS = ("month", "buildYear", *PROCESSED_TO_RAW.values())
+#: Raw columns every input must carry. ``price`` is left out on purpose.
+REQUIRED_RAW_COLUMNS = (
+    "month",
+    "buildYear",
+    *(raw for raw in PROCESSED_TO_RAW.values() if raw != contract.TARGET_COLUMN),
+)
 
-#: Raw numeric columns imputed per city when missing.
-IMPUTE_INT_RAW_COLUMNS = ("floor", "floorCount")
-IMPUTE_FLOAT_RAW_COLUMNS = (
+#: Raw numeric columns that may be missing and are filled with medians.
+IMPUTED_RAW_COLUMNS = (
+    "buildYear",
+    "floor",
+    "floorCount",
     "centreDistance",
     *(raw for _, raw in contract.POI_DISTANCES.values()),
 )
 
-#: Processed distance columns cast to float64.
-DISTANCE_CONTRACT_COLUMNS = ("centre_distance", *contract.POI_DISTANCES)
-
-#: Processed columns cast to int64.
-INT_CONTRACT_COLUMNS = ("rooms", "floor", "floor_count", "building_age")
-
-#: Processed columns cast to float64.
-FLOAT_CONTRACT_COLUMNS = ("square_meters", "price", *DISTANCE_CONTRACT_COLUMNS)
+#: All contract cities, so one request gets the same encoding as a full batch.
+CITY_DTYPE = pd.CategoricalDtype([city.value for city in contract.City])
 
 
-def _impute_median(frame: pd.DataFrame, column: str) -> pd.DataFrame:
-    """Fill missing values of one column with the per-city median.
+@dataclass(frozen=True)
+class ImputationStats:
+    """Medians learned from the training months, used to fill missing values.
 
-    The per-city median comes first; a global median fills the rest (whole
-    groups without any valid value). An entirely empty column is an error -
-    silently inventing numbers would hide a data bug.
+    They are computed once (:func:`fit_imputation`) and then reused for every
+    later batch and API request: a single apartment has no median of its own.
+    """
+
+    by_city: dict[str, dict[str, float]]
+    overall: dict[str, float]
+
+    def save(self, path: Path) -> None:
+        """Write the medians to a JSON file.
+
+        Args:
+            path: target file; its directory is created when missing.
+        """
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps(asdict(self), indent=2), encoding="utf-8")
+
+    @classmethod
+    def load(cls, path: Path) -> "ImputationStats":
+        """Read medians written by :meth:`save`.
+
+        Args:
+            path: JSON file to read.
+
+        Returns:
+            ImputationStats: the stored medians.
+        """
+        return cls(**json.loads(path.read_text(encoding="utf-8")))
+
+
+def _require_columns(frame: pd.DataFrame, columns: tuple[str, ...]) -> None:
+    """Fail with a readable message if raw columns are missing.
 
     Args:
-        frame: rows to impute (mutated in place).
-        column: numeric column to fill.
-
-    Returns:
-        pd.DataFrame: the same frame with the column filled.
+        frame: rows to check.
+        columns: raw column names that must be present.
 
     Raises:
-        ValueError: if the column is missing or fully NaN.
+        ValueError: if any column is missing.
     """
-    if column not in frame.columns:
-        raise ValueError(f"input is missing raw column {column!r}")
-    if frame[column].notna().all():
-        return frame
-    grouped = frame.groupby(IMPUTE_GROUP)[column].transform("median")
-    filled = frame[column].fillna(grouped).fillna(frame[column].median())
-    if filled.isna().any():
-        raise ValueError(f"cannot impute {column!r}: the whole column is NaN")
-    frame[column] = filled
-    return frame
-
-
-def add_building_age(frame: pd.DataFrame) -> pd.DataFrame:
-    """Compute ``building_age`` from the offer month and ``buildYear``.
-
-    Missing ``buildYear`` values are imputed per city before the
-    subtraction (rule R8). The age is clipped at 0 for pre-sale /
-    pre-completion offers; upper plausibility is guaranteed by the T06
-    ``buildYear`` range filter.
-
-    Args:
-        frame: cleaned rows with a ``month`` column (``YYYY-MM``).
-
-    Returns:
-        pd.DataFrame: the frame plus the int64 ``building_age`` column.
-    """
-    offer_years = pd.to_numeric(frame["month"].astype("string").str.slice(0, 4))
-    frame = _impute_median(frame, "buildYear")
-    build_years = pd.to_numeric(frame["buildYear"])
-    age = (offer_years - build_years).clip(lower=0)
-    frame["building_age"] = age.astype("int64")
-    return frame
-
-
-def map_amenities(frame: pd.DataFrame) -> pd.DataFrame:
-    """Map the raw amenity flags to the contract booleans.
-
-    ``yes`` becomes True; ``no``, missing and any other value become False
-    (contract docs). The raw columns are dropped, the processed ones added.
-
-    Args:
-        frame: cleaned rows with the raw amenity columns.
-
-    Returns:
-        pd.DataFrame: the frame with bool amenity columns under contract
-        names.
-    """
-    for processed, (_, raw) in contract.AMENITIES.items():
-        if raw not in frame.columns:
-            continue
-        values = frame[raw].astype("string").str.strip().str.lower().fillna("")
-        frame[processed] = values.eq("yes").astype("bool")
-        frame = frame.drop(columns=raw)
-    return frame
-
-
-def build_features(frame: pd.DataFrame) -> pd.DataFrame:
-    """Transform raw cleaned rows into the processed contract frame.
-
-    One call serves both the training pipeline and the API prediction path.
-    The output has exactly the contract columns, in contract order, with
-    contract dtypes and no missing values.
-
-    Args:
-        frame: cleaned rows with raw column names.
-
-    Returns:
-        pd.DataFrame: processed features, ordered like ``contract.COLUMNS``.
-
-    Raises:
-        ValueError: if required raw columns are missing, the city is
-        unknown or missing, or a contract column would stay incomplete.
-    """
-    missing = [column for column in REQUIRED_RAW_COLUMNS if column not in frame.columns]
+    missing = [column for column in columns if column not in frame.columns]
     if missing:
         raise ValueError(f"input is missing raw columns: {missing}")
 
-    work = frame.copy()
-    if work["city"].isna().any():
-        raise ValueError("rows with a missing city cannot be featurized (rule R7)")
 
-    work = add_building_age(work)
-    work = map_amenities(work)
-    for column in IMPUTE_INT_RAW_COLUMNS + IMPUTE_FLOAT_RAW_COLUMNS:
-        work = _impute_median(work, column)
+def fit_imputation(frame: pd.DataFrame) -> ImputationStats:
+    """Learn the medians that fill missing values (rule R8).
 
-    work = work.rename(columns=RAW_TO_CONTRACT)
+    Pass only the training months, so nothing leaks from later batches.
 
-    contract_names = {column.name for column in contract.COLUMNS}
-    incomplete = sorted(
-        column
-        for column in work.columns
-        if column in contract_names and work[column].isna().any()
+    Args:
+        frame: cleaned training rows with raw column names.
+
+    Returns:
+        ImputationStats: per-city medians, plus overall medians as fallback.
+
+    Raises:
+        ValueError: if there are no rows, or a column is missing or empty -
+            inventing numbers would hide a data bug.
+    """
+    _require_columns(frame, ("city", *IMPUTED_RAW_COLUMNS))
+    if frame.empty:
+        raise ValueError("no training rows to compute medians from")
+    numeric = frame[list(IMPUTED_RAW_COLUMNS)].apply(pd.to_numeric)
+    overall = numeric.median()
+    empty = sorted(overall[overall.isna()].index)
+    if empty:
+        raise ValueError(f"cannot compute medians, columns are empty: {empty}")
+    by_city = numeric.groupby(frame["city"].astype(str)).median().fillna(overall)
+    return ImputationStats(
+        by_city=by_city.to_dict(orient="index"), overall=overall.to_dict()
     )
-    if incomplete:
-        raise ValueError(f"missing values left in contract columns: {incomplete}")
 
-    known_cities = {city.value for city in contract.CITY_LABELS}
-    unknown = sorted(set(work["city"].astype("string")) - known_cities)
+
+def _fill_missing(frame: pd.DataFrame, stats: ImputationStats) -> pd.DataFrame:
+    """Fill missing numbers with the city median, else the overall median.
+
+    Args:
+        frame: rows with raw column names.
+        stats: medians from :func:`fit_imputation`.
+
+    Returns:
+        pd.DataFrame: a copy without missing values in the imputed columns.
+    """
+    filled = frame.copy()
+    for column in IMPUTED_RAW_COLUMNS:
+        city_medians = {city: row[column] for city, row in stats.by_city.items()}
+        filled[column] = (
+            pd.to_numeric(frame[column])
+            .astype("float64")
+            .fillna(frame["city"].map(city_medians).astype("float64"))
+            .fillna(stats.overall[column])
+        )
+    return filled
+
+
+def _building_age(frame: pd.DataFrame) -> pd.Series:
+    """Compute offer year minus ``buildYear``, clipped at 0 for pre-sale offers.
+
+    Args:
+        frame: rows with ``month`` (``YYYY-MM``) and a complete ``buildYear``.
+
+    Returns:
+        pd.Series: building age in years.
+    """
+    offer_year = frame["month"].astype("string").str.slice(0, 4).astype("int64")
+    return (offer_year - frame["buildYear"]).clip(lower=0)
+
+
+def _to_flag(values: pd.Series) -> pd.Series:
+    """Map an amenity column to booleans.
+
+    The raw files say ``yes``/``no``, an API request says ``True``/``False``.
+    Missing values count as "no" (see the data contract).
+
+    Args:
+        values: raw amenity column.
+
+    Returns:
+        pd.Series: bool column.
+    """
+    text = values.astype("string").str.strip().str.lower()
+    return text.isin(["yes", "true"]).astype("bool")
+
+
+def _check_cities(cities: pd.Series) -> None:
+    """Reject missing and unknown cities.
+
+    Args:
+        cities: raw ``city`` column.
+
+    Raises:
+        ValueError: if a city is missing or not in the data contract.
+    """
+    if cities.isna().any():
+        raise ValueError("rows with a missing city cannot be featurized (rule R7)")
+    unknown = sorted(set(cities.astype(str)) - set(CITY_DTYPE.categories))
     if unknown:
         raise ValueError(f"unknown cities: {unknown}")
 
-    work["city"] = work["city"].astype("category")
-    for column in INT_CONTRACT_COLUMNS:
-        work[column] = work[column].astype("int64")
-    for column in FLOAT_CONTRACT_COLUMNS:
-        work[column] = work[column].astype("float64")
-    work["month"] = work["month"].astype("string")
 
-    ordered = work[[column.name for column in contract.COLUMNS]]
-    return ordered.reset_index(drop=True)
+def build_features(frame: pd.DataFrame, stats: ImputationStats) -> pd.DataFrame:
+    """Transform raw rows into the columns defined by the data contract.
+
+    One function serves both training and the API, so the model always sees
+    features computed the same way.
+
+    Args:
+        frame: cleaned rows with raw column names. ``price`` is optional: an
+            API request does not have one.
+        stats: medians from :func:`fit_imputation`.
+
+    Returns:
+        pd.DataFrame: contract columns, in contract order and with contract
+        dtypes; without ``price`` if the input had none.
+
+    Raises:
+        ValueError: if raw columns are missing or a city is unknown.
+    """
+    _require_columns(frame, REQUIRED_RAW_COLUMNS)
+    _check_cities(frame["city"])
+
+    work = _fill_missing(frame, stats)
+    work["building_age"] = _building_age(work)
+    for _, raw in contract.AMENITIES.values():
+        work[raw] = _to_flag(work[raw])
+    work = work.rename(columns=RAW_TO_PROCESSED)
+
+    columns = [column for column in contract.COLUMNS if column.name in work.columns]
+    dtypes = {column.name: column.dtype for column in columns} | {"city": CITY_DTYPE}
+    return work[list(dtypes)].astype(dtypes).reset_index(drop=True)
+
+
+def load_training_window(path: Path) -> tuple[str, str]:
+    """Read the first and last training month from ``configs/train.yaml``.
+
+    Args:
+        path: path to the yaml file.
+
+    Returns:
+        tuple[str, str]: inclusive ``YYYY-MM`` bounds.
+
+    Raises:
+        ValueError: if the window is not defined.
+    """
+    config = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+    window = config.get("window", {})
+    if not {"train_start", "train_end"} <= set(window):
+        raise ValueError(f"{path} is missing window.train_start / window.train_end")
+    return window["train_start"], window["train_end"]
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -235,6 +296,16 @@ def build_parser() -> argparse.ArgumentParser:
         default=str(DEFAULT_OUTPUT),
         help="Processed parquet to write (default: %(default)s).",
     )
+    parser.add_argument(
+        "--stats",
+        default=str(DEFAULT_STATS),
+        help="JSON file for the learned medians (default: %(default)s).",
+    )
+    parser.add_argument(
+        "--train-config",
+        default=str(DEFAULT_TRAIN_CONFIG),
+        help="Yaml with the training window (default: %(default)s).",
+    )
     return parser
 
 
@@ -253,7 +324,11 @@ def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     try:
         frame = pd.read_parquet(args.input)
-        features = build_features(frame)
+        _require_columns(frame, ("month", contract.TARGET_COLUMN))
+        start, end = load_training_window(Path(args.train_config))
+        stats = fit_imputation(frame[frame["month"].between(start, end)])
+        features = build_features(frame, stats)
+        stats.save(Path(args.stats))
         output = Path(args.output)
         output.parent.mkdir(parents=True, exist_ok=True)
         features.to_parquet(output, index=False)
