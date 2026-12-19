@@ -45,6 +45,7 @@ make test               # sanity check
 | `make data` | pobiera surowe dane z Kaggle do `data/raw/` | T02 |
 | `make batches` | dzieli `features.parquet` na miesięczne partie `data/batches/` + `manifest.json` | T08 |
 | `make release BATCH=2024-02` | kopiuje partię do `data/incoming/`, jakby właśnie przyszła | T08 |
+| `make baseline` | AutoML (PyCaret): porównuje 14 modeli na podziale czasowym, loguje run `baseline` do MLflow | T10 |
 | `make train` | trenuje LightGBM + Optuna, loguje run do MLflow | T11 |
 | `make retrain BATCH=2024-01` | pipeline retreningu dla jednej partii miesięcznej | T19 |
 | `make up` | `docker compose up --build`: MLflow (5000), API (8000), UI (8501) | T05 |
@@ -130,6 +131,28 @@ właśnie przyszła, i od niej startuje pipeline retreningu (T19):
 make batches                  # 11 partii, 92 967 rekordów, wersja danych w logu
 make release BATCH=2024-02    # data/batches/2024-02.parquet -> data/incoming/
 ```
+
+## Model bazowy – AutoML (T10)
+
+`make baseline` porównuje w PyCaret 14 modeli regresji z `configs/automl.yaml`
+(od `dummy`, który przewiduje średnią, po LightGBM). Miesiące treningowe
+i miesiąc testowy bierze z `window` w `configs/train.yaml`, więc baseline
+i model docelowy (T11) są oceniane na tym samym podziale czasowym. Walidacja
+krzyżowa w oknie treningowym jest typu `timeseries`: wiersze idą w kolejności
+miesięcy, więc żaden fold nie uczy się na ofertach nowszych niż walidowane.
+Najlepszy model jest potem oceniany na miesiącu testowym, a do MLflow trafia
+run `baseline` z tabelą porównania, metrykami, wersją danych i pipeline'em.
+
+Wynik na danych 08–12.2023 → 01.2024 (wersja danych `49797be461f1`):
+
+| Najlepszy model | MAE (01.2024) | MAPE (01.2024) | R² |
+| --- | --- | --- | --- |
+| Random Forest | 90 284 PLN | 10,65% | 0,853 |
+
+To próg, który LightGBM z Optuną (T11) musi pobić. PyCaret jest w extras
+`automl`, więc nie trafia do obrazów Dockera. MLflow wybiera się zmienną
+`MLFLOW_TRACKING_URI` z `.env`; bez działającego `make up` można logować
+lokalnie: `MLFLOW_TRACKING_URI=sqlite:///mlflow.db make baseline`.
 
 ## Uruchomienie w Dockerze
 

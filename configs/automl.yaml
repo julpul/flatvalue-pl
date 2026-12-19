@@ -1,6 +1,35 @@
-# AutoML baseline configuration (PyCaret).
-# Read by flatvalue.model.train_baseline. The list of models, the sort metric
-# and the fold strategy are filled in by T10.
+# AutoML baseline configuration (PyCaret, T10).
+# Read by flatvalue.model.train_baseline (`make baseline`). The training and
+# evaluation months come from `window` in configs/train.yaml, so the baseline
+# and the target model (T11) are scored on exactly the same split.
 
 seed: 42
+
+# Metric used to rank the models in the comparison table.
 sort_metric: MAE
+
+# PyCaret model IDs (pycaret.regression). xgboost/catboost are not installed.
+models:
+  - dummy     # predicts the mean price - the floor every model must beat
+  - lr        # linear regression
+  - ridge
+  - lasso
+  - en        # elastic net
+  - br        # bayesian ridge
+  - huber
+  - knn
+  - dt        # decision tree
+  - rf        # random forest
+  - et        # extra trees
+  - ada       # AdaBoost
+  - gbr       # gradient boosting (scikit-learn)
+  - lightgbm
+
+# Cross-validation inside the training window. "timeseries" keeps the rows in
+# month order, so a fold never trains on offers newer than its validation part.
+fold_strategy: timeseries
+folds: 3
+
+mlflow:
+  experiment: flatvalue
+  run_name: baseline
