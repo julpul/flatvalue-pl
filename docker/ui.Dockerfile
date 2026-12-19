@@ -1,6 +1,3 @@
-# syntax=docker/dockerfile:1
-# Streamlit UI (T05: hello world; T13/T16: form and SHAP chart).
-# Talks to the API over HTTP only, so it does not install the ML stack.
 FROM python:3.11-slim
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
@@ -11,8 +8,8 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 
 WORKDIR /app
 COPY pyproject.toml uv.lock ./
-# The `ui` extra plus pydantic (the UI reuses the API schemas from T03),
-# at the versions pinned in uv.lock.
+
+
 RUN --mount=from=ghcr.io/astral-sh/uv:0.12.2,source=/uv,target=/usr/local/bin/uv \
     uv export --frozen --no-dev --all-extras --no-emit-project --no-hashes \
         -o /tmp/lock.txt \

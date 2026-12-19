@@ -1,5 +1,3 @@
-# syntax=docker/dockerfile:1
-# FastAPI service (T05: hello world; T12: /predict, /health, /model-info).
 FROM python:3.11-slim
 
 # LightGBM needs OpenMP at import time.

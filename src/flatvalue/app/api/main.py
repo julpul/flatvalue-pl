@@ -1,10 +1,4 @@
-"""FastAPI application: ``/predict``, ``/health``, ``/model-info``.
-
-Contains no ML logic - it delegates to a ``ModelLoader``.
-
-Status: "hello world" for Docker Compose (T05); the model endpoints and the
-loader arrive in T12.
-"""
+"""FastAPI application; the model endpoints arrive in T12."""
 
 import os
 
@@ -17,11 +11,7 @@ app = FastAPI(title="FlatValue PL API", version=__version__)
 
 @app.get("/")
 def root() -> dict[str, str]:
-    """Say hello and show which MLflow server the API is configured to use.
-
-    Returns:
-        dict[str, str]: service name, package version and MLflow tracking URI.
-    """
+    """Say hello and show which MLflow server the API is configured to use."""
     return {
         "service": "flatvalue-api",
         "version": __version__,
@@ -31,10 +21,5 @@ def root() -> dict[str, str]:
 
 @app.get("/health")
 def health() -> dict[str, str | bool]:
-    """Liveness probe used by the Docker Compose healthcheck.
-
-    Returns:
-        dict[str, str | bool]: ``status`` and whether a model is loaded
-        (always ``False`` until T12).
-    """
+    """Liveness probe used by the Docker Compose healthcheck."""
     return {"status": "ok", "model_loaded": False}

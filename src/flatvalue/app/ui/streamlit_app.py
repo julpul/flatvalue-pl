@@ -1,10 +1,4 @@
-"""Streamlit form that asks the API for a price estimate.
-
-The API address comes from the ``API_URL`` environment variable.
-
-Status: "hello world" for Docker Compose (T05) that checks the API is up;
-the form arrives in T13.
-"""
+"""Streamlit UI that talks to the API over HTTP; the form arrives in T13."""
 
 import os
 
@@ -15,25 +9,12 @@ DEFAULT_API_URL = "http://localhost:8000"
 
 
 def api_url() -> str:
-    """Return the base URL of the API, without a trailing slash.
-
-    Returns:
-        str: value of ``API_URL`` or the local default.
-    """
+    """Return the base URL of the API, without a trailing slash."""
     return os.environ.get("API_URL", DEFAULT_API_URL).rstrip("/")
 
 
 def check_api(base_url: str, timeout: float = 2.0) -> dict | None:
-    """Call ``GET /health`` of the API.
-
-    Args:
-        base_url: base URL of the API.
-        timeout: request timeout in seconds.
-
-    Returns:
-        dict | None: the health payload, or ``None`` if the API is unreachable
-        or unhealthy.
-    """
+    """Call ``GET /health`` of the API."""
     try:
         response = requests.get(f"{base_url}/health", timeout=timeout)
         response.raise_for_status()

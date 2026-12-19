@@ -1,5 +1,3 @@
-"""Tests for ``flatvalue.data.clean`` - the T06 cleaning rules."""
-
 from pathlib import Path
 
 import pandas as pd
@@ -47,35 +45,16 @@ price_per_m2: {min: 1000.0, max: 60000.0}
 
 
 def base_frame(*rows: dict) -> pd.DataFrame:
-    """Build a frame from raw-style row dicts.
-
-    Args:
-        *rows: items merged over :data:`BASE_ROW`.
-
-    Returns:
-        pd.DataFrame: synthetic raw frame without a ``month`` column.
-    """
     return pd.DataFrame([{**BASE_ROW, **row} for row in rows])
 
 
 def write_month(raw_dir: Path, month: str, rows: list[dict]) -> None:
-    """Write one monthly snapshot file (without a ``month`` column).
-
-    Args:
-        raw_dir: target directory, created when missing.
-        month: month label ``YYYY-MM``.
-        rows: row dicts of the snapshot.
-
-    Returns:
-        None: the file is written in place.
-    """
     raw_dir.mkdir(parents=True, exist_ok=True)
     frame = pd.DataFrame([BASE_ROW | row for row in rows])
     frame.to_csv(raw_dir / f"apartments_pl_{month.replace('-', '_')}.csv", index=False)
 
 
 def test_dedupe_keeps_earliest_month() -> None:
-    """R1: the same offer in two months collapses to its first month."""
     frame = base_frame({}, {}, {"id": "offer-2"})
     tagged = frame.copy()
     tagged.insert(0, "month", ["2023-08", "2023-09", "2023-10"])
@@ -85,7 +64,6 @@ def test_dedupe_keeps_earliest_month() -> None:
 
 
 def test_dedupe_ignores_price_changes() -> None:
-    """R1: a re-priced offer is still the same offer, the first price stays."""
     frame = base_frame({"price": 440_000.0}, {"price": 426_000.0})
     frame.insert(0, "month", ["2023-11", "2024-01"])
     result, dropped = clean.dedupe_across_months(frame)
@@ -94,7 +72,6 @@ def test_dedupe_ignores_price_changes() -> None:
 
 
 def test_dedupe_keeps_identical_apartments_with_different_ids() -> None:
-    """R1: two offers with equal attributes but different ids both stay."""
     frame = base_frame({"id": "offer-1"}, {"id": "offer-2"})
     frame.insert(0, "month", "2023-08")
     result, dropped = clean.dedupe_across_months(frame)
@@ -103,13 +80,11 @@ def test_dedupe_keeps_identical_apartments_with_different_ids() -> None:
 
 
 def test_dedupe_without_id_column_raises() -> None:
-    """R1: a snapshot without offer ids fails loudly."""
     with pytest.raises(ValueError, match="'id'"):
         clean.dedupe_across_months(base_frame({}).drop(columns="id"))
 
 
 def test_range_filter_drops_only_out_of_range() -> None:
-    """R6: bad ``rooms`` goes, in-range and NaN stay."""
     counts: dict[str, int] = {}
     frame = base_frame({"rooms": 0}, {"rooms": 3}, {"rooms": None})
     result = clean.drop_out_of_range(
@@ -120,7 +95,6 @@ def test_range_filter_drops_only_out_of_range() -> None:
 
 
 def test_price_bounds_are_exclusive_of_zero() -> None:
-    """R3: a zero or negative price is never valid."""
     counts: dict[str, int] = {}
     frame = base_frame({"price": 0.0}, {"price": 500_000.0})
     result = clean.drop_out_of_range(
@@ -131,7 +105,6 @@ def test_price_bounds_are_exclusive_of_zero() -> None:
 
 
 def test_missing_critical_row_dropped() -> None:
-    """R7: a missing critical value drops the whole row."""
     counts: dict[str, int] = {}
     frame = base_frame({}, {"city": None})
     result = clean.drop_missing_critical(
@@ -142,7 +115,6 @@ def test_missing_critical_row_dropped() -> None:
 
 
 def test_missing_build_year_survives_cleaning() -> None:
-    """R8 is T07's job: non-critical NaN passes through the cleaner."""
     counts: dict[str, int] = {}
     frame = base_frame({"buildYear": None})
     result = clean.drop_missing_critical(frame, ("city", "price"), counts)
@@ -151,7 +123,6 @@ def test_missing_build_year_survives_cleaning() -> None:
 
 
 def test_city_whitelist_drops_typos() -> None:
-    """R9: only the 15 dataset cities survive."""
     counts: dict[str, int] = {}
     frame = base_frame({"city": "warszawa"}, {"city": "warsawa"})
     result = clean.apply_city_whitelist(frame, counts)
@@ -160,7 +131,6 @@ def test_city_whitelist_drops_typos() -> None:
 
 
 def test_price_per_sqm_window() -> None:
-    """R4/R5: implausible price per m2 is dropped both ways."""
     counts: dict[str, int] = {}
     bounds = contract.Bounds(min_value=1000.0, max_value=60_000.0)
     frame = base_frame(
@@ -177,7 +147,6 @@ def test_price_per_sqm_window() -> None:
 
 
 def test_load_config_rejects_missing_output(tmp_path: Path) -> None:
-    """The io.output key is mandatory."""
     path = tmp_path / "broken.yaml"
     path.write_text("io:\n  raw_dir: raw\n", encoding="utf-8")
     with pytest.raises(ValueError, match="io.output"):
@@ -185,7 +154,6 @@ def test_load_config_rejects_missing_output(tmp_path: Path) -> None:
 
 
 def test_bundled_config_matches_contract() -> None:
-    """configs/data.yaml ranges mirror the contract, rule for rule."""
     cfg = clean.load_config(clean.DEFAULT_CONFIG_PATH)
     assert cfg.range_filters["squareMeters"] == contract.AREA_BOUNDS
     assert cfg.range_filters["rooms"] == contract.ROOMS_BOUNDS
@@ -200,7 +168,6 @@ def test_bundled_config_matches_contract() -> None:
 
 
 def test_clean_end_to_end(tmp_path: Path) -> None:
-    """Every rule fires correctly across two small monthly files."""
     raw = tmp_path / "raw"
     write_month(
         raw,
@@ -244,7 +211,6 @@ def test_clean_end_to_end(tmp_path: Path) -> None:
 
 
 def test_main_success_and_failure(tmp_path: Path) -> None:
-    """main() returns 2 on an empty raw dir and 0 after a file lands."""
     raw = tmp_path / "raw"
     raw.mkdir()
     config_path = tmp_path / "data.yaml"

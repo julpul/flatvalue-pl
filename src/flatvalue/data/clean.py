@@ -1,18 +1,6 @@
-"""Clean the raw monthly sale files into one interim dataset (T06).
+"""Clean the raw monthly sale files into ``data/interim/clean.parquet`` (T06).
 
-Implements the cleaning rules R1-R9 proposed by the T02 EDA
-(``notebooks/01_eda.ipynb``, section 9): cross-month deduplication,
-hard range filters and a city whitelist. Thresholds live in
-``configs/data.yaml`` - never in code; a test keeps the range values in
-sync with ``flatvalue.data.contract`` (the single source of truth).
-
-``clean.parquet`` still uses the raw column names; renaming to the
-processed contract columns is the job of ``flatvalue.data.features`` (T07).
-
-Usage::
-
-    python -m flatvalue.data.clean
-    python -m flatvalue.data.clean --raw-dir data/raw --out data/interim/clean.parquet
+Rule numbers (R1-R9) come from ``notebooks/01_eda.ipynb``, section 9.
 """
 
 import argparse
@@ -27,16 +15,12 @@ from flatvalue.data.contract import CITY_LABELS, Bounds
 
 logger = logging.getLogger(__name__)
 
-#: Repository root, derived from this file location (``src/flatvalue/data/``).
 PROJECT_ROOT = Path(__file__).resolve().parents[3]
 
-#: Default path of the cleaning configuration.
 DEFAULT_CONFIG_PATH = PROJECT_ROOT / "configs" / "data.yaml"
 
-#: Raw column that identifies an offer across the monthly snapshots.
 ID_COLUMN = "id"
 
-#: Column rule labels for the drop log (EDA section 9 numbering).
 RANGE_RULE_LABELS = {
     "squareMeters": "R2_square_meters_out_of_range",
     "rooms": "R6_rooms_out_of_range",
@@ -46,8 +30,6 @@ RANGE_RULE_LABELS = {
     "price": "R3_price_out_of_range",
 }
 
-#: Columns coerced to numeric on read (stray text becomes NaN, then the
-#: missing-value rules decide the row's fate).
 NUMERIC_COLUMNS = (
     "squareMeters",
     "rooms",
@@ -65,7 +47,6 @@ NUMERIC_COLUMNS = (
     "price",
 )
 
-#: Canonical rule keys used in the drop log.
 RULE_DUPLICATES = "R1_duplicates_across_months"
 RULE_PRICE_PER_M2_HIGH = "R4_price_per_m2_too_high"
 RULE_PRICE_PER_M2_LOW = "R5_price_per_m2_too_low"
@@ -86,14 +67,7 @@ class CleaningConfig:
 
 @dataclass(frozen=True)
 class CleaningReport:
-    """Outcome of a cleaning run.
-
-    Attributes:
-        rows_in: rows read from the raw files.
-        rows_out: rows that survived every rule.
-        dropped: per-rule count of dropped rows.
-        output: path of the written parquet file.
-    """
+    """Outcome of a cleaning run."""
 
     rows_in: int
     rows_out: int
@@ -102,17 +76,6 @@ class CleaningReport:
 
 
 def _parse_bounds(entry: dict) -> Bounds:
-    """Turn one yaml range entry into a :class:`contract.Bounds`.
-
-    Args:
-        entry: mapping with ``min``/``max`` and optional ``min_exclusive``.
-
-    Returns:
-        Bounds: the parsed range.
-
-    Raises:
-        ValueError: if ``min``/``max`` are missing.
-    """
     if "min" not in entry or "max" not in entry:
         raise ValueError(f"range filter entry needs min and max, got {entry}")
     return Bounds(
@@ -123,17 +86,7 @@ def _parse_bounds(entry: dict) -> Bounds:
 
 
 def load_config(path: Path) -> CleaningConfig:
-    """Read the cleaning configuration from ``configs/data.yaml``.
-
-    Args:
-        path: path to the yaml file.
-
-    Returns:
-        CleaningConfig: validated configuration.
-
-    Raises:
-        ValueError: if a required section or key is missing.
-    """
+    """Read the cleaning configuration from ``configs/data.yaml``."""
     with path.open("r", encoding="utf-8") as handle:
         raw = yaml.safe_load(handle)
     if not isinstance(raw, dict):
@@ -157,17 +110,7 @@ def load_config(path: Path) -> CleaningConfig:
 
 
 def iter_monthly_files(config: CleaningConfig) -> list[Path]:
-    """List the raw snapshot files to clean, oldest month first.
-
-    Args:
-        config: cleaning configuration.
-
-    Returns:
-        list[Path]: matching files, sorted by name.
-
-    Raises:
-        ValueError: if the raw glob found no files.
-    """
+    """List the raw snapshot files to clean, oldest month first."""
     files = sorted(config.raw_dir.glob(config.file_pattern))
     if not files:
         raise ValueError(
@@ -177,16 +120,7 @@ def iter_monthly_files(config: CleaningConfig) -> list[Path]:
 
 
 def read_month(path: Path) -> pd.DataFrame:
-    """Load one monthly snapshot and tag it with the ``month`` column.
-
-    The month is parsed from the file name (``apartments_pl_YYYY_MM.csv``).
-
-    Args:
-        path: path to the raw CSV file.
-
-    Returns:
-        pd.DataFrame: rows of the file plus the leading ``month`` column.
-    """
+    """Load one monthly snapshot and tag it with the ``month`` column."""
     frame = pd.read_csv(path)
     parts = path.stem.split("_")
     month = f"{parts[-2]}-{parts[-1]}"
@@ -201,52 +135,21 @@ def read_month(path: Path) -> pd.DataFrame:
 
 
 def load_raw_frame(config: CleaningConfig) -> pd.DataFrame:
-    """Read and concatenate every monthly snapshot into one frame.
-
-    Args:
-        config: cleaning configuration.
-
-    Returns:
-        pd.DataFrame: all raw rows, ``month``-tagged, oldest month first.
-    """
+    """Read and concatenate every monthly snapshot into one frame."""
     frames = [read_month(path) for path in iter_monthly_files(config)]
     return pd.concat(frames, ignore_index=True)
 
 
 def dedupe_across_months(frame: pd.DataFrame) -> tuple[pd.DataFrame, int]:
-    """Drop repeated offers that sit in several monthly snapshots (rule R1).
-
-    An offer is identified by its ``id`` alone. Sellers change the price
-    while the listing is up, so comparing whole rows would keep the same
-    apartment several times and leak it from the training months into the
-    evaluation month. The earliest occurrence wins (files are read in month
-    order).
-
-    Args:
-        frame: raw rows with an ``id`` column, oldest month first.
-
-    Returns:
-        tuple[pd.DataFrame, int]: deduplicated frame and the drop count.
-
-    Raises:
-        ValueError: if the ``id`` column is missing.
-    """
+    """Keep the earliest listing of every offer (rule R1)."""
     if ID_COLUMN not in frame.columns:
         raise ValueError(f"raw data has no {ID_COLUMN!r} column to deduplicate by")
+    # By id only: sellers change prices, so whole rows would not match.
     deduplicated = frame.drop_duplicates(subset=ID_COLUMN, keep="first")
     return deduplicated, len(frame) - len(deduplicated)
 
 
 def _within_bounds(values: pd.Series, bounds: Bounds) -> pd.Series:
-    """Boolean mask of values inside the range (NaN counts as outside).
-
-    Args:
-        values: numeric series.
-        bounds: allowed range.
-
-    Returns:
-        pd.Series: True where ``bounds`` allows the value.
-    """
     lower = (
         values > bounds.min_value
         if bounds.min_exclusive
@@ -262,21 +165,7 @@ def drop_out_of_range(
     rule_label: str,
     counts: dict[str, int],
 ) -> pd.DataFrame:
-    """Drop rows whose ``column`` falls outside ``bounds``.
-
-    Only present values are judged; NaN passes through to the imputation
-    step (rule R8 lives in T07).
-
-    Args:
-        frame: rows to filter.
-        column: column to check.
-        bounds: allowed range.
-        rule_label: log key for the drop count.
-        counts: drop log updated in place.
-
-    Returns:
-        pd.DataFrame: rows with in-range or missing ``column``.
-    """
+    """Drop rows outside ``bounds``; NaN stays for the imputation step (T07)."""
     if column not in frame.columns:
         return frame
     outside = frame[column].notna() & ~_within_bounds(frame[column], bounds)
@@ -291,16 +180,7 @@ def drop_missing_critical(
     columns: tuple[str, ...],
     counts: dict[str, int],
 ) -> pd.DataFrame:
-    """Drop rows with a missing value in any critical column (rule R7).
-
-    Args:
-        frame: rows to filter.
-        columns: critical column names.
-        counts: drop log updated in place.
-
-    Returns:
-        pd.DataFrame: rows complete in every critical column.
-    """
+    """Drop rows with a missing value in any critical column (rule R7)."""
     for column in columns:
         if column not in frame.columns:
             continue
@@ -314,18 +194,7 @@ def drop_missing_critical(
 
 
 def apply_city_whitelist(frame: pd.DataFrame, counts: dict[str, int]) -> pd.DataFrame:
-    """Keep only rows from the whitelisted dataset cities (rule R9).
-
-    The whitelist comes from ``contract.City`` so it cannot drift from the
-    data contract.
-
-    Args:
-        frame: rows to filter.
-        counts: drop log updated in place.
-
-    Returns:
-        pd.DataFrame: rows with a known city.
-    """
+    """Keep only rows from the whitelisted dataset cities (rule R9)."""
     if "city" not in frame.columns:
         return frame
     allowed = {city.value for city in CITY_LABELS}
@@ -341,19 +210,7 @@ def drop_price_per_sqm_outliers(
     bounds: Bounds,
     counts: dict[str, int],
 ) -> pd.DataFrame:
-    """Drop implausible price-per-m2 rows (EDA rules R4/R5).
-
-    ``price / squareMeters`` is used only as a plausibility filter here -
-    never as a model feature (target leakage, PLAN.md section 3.5).
-
-    Args:
-        frame: rows to filter.
-        bounds: allowed price-per-m2 range in PLN.
-        counts: drop log updated in place.
-
-    Returns:
-        pd.DataFrame: rows whose price per m2 sits inside the window.
-    """
+    """Drop rows with an implausible price per m2 (rules R4/R5)."""
     if "price" not in frame.columns or "squareMeters" not in frame.columns:
         return frame
     per_sqm = frame["price"] / frame["squareMeters"]
@@ -373,14 +230,7 @@ def drop_price_per_sqm_outliers(
 
 
 def clean(config: CleaningConfig) -> CleaningReport:
-    """Run every cleaning rule and write the interim parquet file.
-
-    Args:
-        config: paths and thresholds of the run.
-
-    Returns:
-        CleaningReport: row counts, per-rule drop log, output path.
-    """
+    """Run every cleaning rule and write the interim parquet file."""
     frame = load_raw_frame(config)
     rows_in = len(frame)
     counts: dict[str, int] = {}
@@ -418,11 +268,7 @@ def clean(config: CleaningConfig) -> CleaningReport:
 
 
 def build_parser() -> argparse.ArgumentParser:
-    """Create the command line parser for the cleaning entry point.
-
-    Returns:
-        argparse.ArgumentParser: configured parser.
-    """
+    """Create the command line parser for the cleaning entry point."""
     parser = argparse.ArgumentParser(
         prog="flatvalue.data.clean",
         description="Clean raw monthly snapshots into data/interim/clean.parquet.",
@@ -446,14 +292,7 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def main(argv: list[str] | None = None) -> int:
-    """Run the cleaning routine.
-
-    Args:
-        argv: optional argument vector (defaults to ``sys.argv[1:]``).
-
-    Returns:
-        int: process exit code (0 on success, 2 on errors).
-    """
+    """Run the cleaning routine."""
     logging.basicConfig(
         level=logging.INFO, format="%(levelname)s %(name)s: %(message)s"
     )

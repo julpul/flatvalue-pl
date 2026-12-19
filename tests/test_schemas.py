@@ -1,5 +1,3 @@
-"""Tests for the API schemas (``flatvalue.app.api.schemas``)."""
-
 import json
 from pathlib import Path
 from typing import Any

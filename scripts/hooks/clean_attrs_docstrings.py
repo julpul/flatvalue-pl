@@ -14,15 +14,6 @@ _ATTRS_HEADER = re.compile(r"^(\s*)Attributes:\s*$")
 
 
 def _strip_attrs_sections(lines: list[str]) -> tuple[list[str], int]:
-    """Remove every ``Attributes:`` docstring section from source lines.
-
-    Args:
-        lines: source code split into lines without line endings.
-
-    Returns:
-        tuple[list[str], int]: the cleaned lines and the number of removed
-        sections.
-    """
     out: list[str] = []
     removed = 0
     i = 0
@@ -69,14 +60,7 @@ def _strip_attrs_sections(lines: list[str]) -> tuple[list[str], int]:
 
 
 def clean_file(path: Path) -> int:
-    """Strip ``Attributes:`` sections from one Python file, in place.
-
-    Args:
-        path: path of the file to clean.
-
-    Returns:
-        int: number of removed sections (0 means the file is untouched).
-    """
+    """Strip ``Attributes:`` sections from one Python file, in place."""
     source = path.read_text(encoding="utf-8")
     cleaned, removed = _strip_attrs_sections(source.splitlines())
     if removed:
@@ -86,11 +70,7 @@ def clean_file(path: Path) -> int:
 
 
 def main() -> int:
-    """Run the cleaner over the files passed as arguments.
-
-    Returns:
-        int: process exit code (always 0; the hook fixes files in place).
-    """
+    """Run the cleaner over the files passed as arguments."""
     total = 0
     for name in sys.argv[1:]:
         path = Path(name)

@@ -1,6 +1,3 @@
-# syntax=docker/dockerfile:1
-# MLflow tracking server + Model Registry (T05).
-# SQLite backend and artifacts live in /mlflow, mounted as a named volume.
 FROM python:3.11-slim
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
@@ -11,8 +8,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 
 WORKDIR /app
 COPY pyproject.toml uv.lock ./
-# Only MLflow, at the version pinned in uv.lock; its own dependencies are
-# constrained to the lock as well, so the server matches the training client.
+
 RUN --mount=from=ghcr.io/astral-sh/uv:0.12.2,source=/uv,target=/usr/local/bin/uv \
     uv export --frozen --no-dev --no-emit-project --no-hashes -o /tmp/lock.txt \
     && uv pip install --constraint /tmp/lock.txt mlflow \

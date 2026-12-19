@@ -34,18 +34,7 @@ OWNER_NAMES = {"julian": "Julian", "franek": "Franek", "kacper": "Kacper"}
 
 
 def gh(*args: str, stdin: str | None = None) -> str:
-    """Run a ``gh`` command and return its stdout.
-
-    Args:
-        *args: Arguments passed to ``gh``.
-        stdin: Optional text sent to the command's standard input.
-
-    Returns:
-        The command's standard output.
-
-    Raises:
-        SystemExit: If ``gh`` exits with a non-zero status.
-    """
+    """Run a ``gh`` command and return its stdout."""
     result = subprocess.run(
         ["gh", *args], input=stdin, capture_output=True, text=True, check=False
     )
@@ -61,11 +50,7 @@ def format_due(iso_date: str) -> str:
 
 
 def issue_title(task: dict[str, Any]) -> str:
-    """Return the issue title with the owner, e.g. ``T04 · CI ... (Franek)``.
-
-    The owner's name is part of the title so that it is visible in the issue
-    list even before everyone has been added to the repository and assigned.
-    """
+    """Return the issue title with the owner, e.g. ``T04 · CI ... (Franek)``."""
     if set(task["owners"]) == set(OWNER_NAMES):
         owners = "Wszyscy"
     else:
@@ -82,16 +67,7 @@ def issue_labels(task: dict[str, Any]) -> list[str]:
 
 
 def issue_body(task: dict[str, Any], milestone_title: str, repo: str) -> str:
-    """Render the Markdown body of a task issue.
-
-    Args:
-        task: One entry of ``tasks`` from ``tasks.yaml``.
-        milestone_title: Title of the milestone the task belongs to.
-        repo: Repository as ``owner/name``, used to link CONTRIBUTING.md.
-
-    Returns:
-        The issue body with metadata, description and the acceptance checklist.
-    """
+    """Render the Markdown body of a task issue."""
     owners = ", ".join(OWNER_NAMES[owner] for owner in task["owners"])
     if task.get("owner_note"):
         owners += f" ({task['owner_note']})"
@@ -161,14 +137,7 @@ def sync_milestones(repo: str, milestones: list[dict[str, str]], dry_run: bool) 
 def sync_issues(
     repo: str, plan: dict[str, Any], assignees: dict[str, str], dry_run: bool
 ) -> None:
-    """Create one issue per task, in task order, skipping existing titles.
-
-    Args:
-        repo: Repository as ``owner/name``.
-        plan: Parsed ``tasks.yaml``.
-        assignees: Mapping of owner key (``julian``) to GitHub login.
-        dry_run: Print what would be created without calling GitHub.
-    """
+    """Create one issue per task, in task order, skipping existing titles."""
     milestone_titles = {m["key"]: m["title"] for m in plan["milestones"]}
     existing = set()
     if not dry_run:
@@ -215,10 +184,7 @@ def sync_issues(
 
 
 def protect_main(repo: str, dry_run: bool) -> None:
-    """Protect ``main``: changes only through a pull request with one approval.
-
-    The required CI status check is added later, together with the workflow (T04).
-    """
+    """Protect ``main``: changes only through a pull request with one approval."""
     print("protection main: pull request + 1 approval, also for admins")
     if dry_run:
         return
