@@ -1,5 +1,3 @@
-"""Tests for ``flatvalue.data.contract`` - the processed-data contract."""
-
 import re
 from pathlib import Path
 

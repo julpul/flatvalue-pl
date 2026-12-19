@@ -1,5 +1,3 @@
-"""Tests for the "hello world" Streamlit app (T05)."""
-
 from pathlib import Path
 
 import pytest

@@ -1,20 +1,6 @@
-"""Data contract: columns of the processed dataset, their types and ranges.
+"""Data contract: single source of truth for processed columns, types and ranges.
 
-Single source of truth for everything that crosses a task boundary:
-
-* cleaning (T06) drops rows outside these ranges,
-* feature engineering (T07) returns exactly :data:`FEATURE_COLUMNS`, in order,
-* Pandera validation (T09) builds its schema from :data:`COLUMNS`,
-* the API schemas (:mod:`flatvalue.app.api.schemas`) take their field ranges
-  from here, so the UI, the API and the training data cannot drift apart.
-
-The human-readable version is ``docs/data_contract.md``; change both in the
-same pull request. The module lives in the data layer, because layers depend
-on each other in one direction only (``data`` -> ``model`` -> ``app``).
-
-Target decision: the model predicts the total price in PLN (``price``). The
-price per m2 is derived from the target, so it must never be a feature
-(target leakage); it is used only for outlier filtering in T06.
+The human-readable version is ``docs/data_contract.md``; change both together.
 """
 
 from dataclasses import dataclass
@@ -42,7 +28,6 @@ class City(StrEnum):
     WROCLAW = "wroclaw"
 
 
-#: Display names for the UI (raw values carry no Polish diacritics).
 CITY_LABELS: dict[City, str] = {
     City.BIALYSTOK: "Białystok",
     City.BYDGOSZCZ: "Bydgoszcz",
@@ -79,14 +64,7 @@ class Bounds:
     min_exclusive: bool = False
 
     def contains(self, value: float) -> bool:
-        """Check whether a value lies inside the range.
-
-        Args:
-            value: number to check.
-
-        Returns:
-            bool: ``True`` if the value is allowed.
-        """
+        """Check whether a value lies inside the range."""
         above_min = (
             value > self.min_value if self.min_exclusive else (value >= self.min_value)
         )
@@ -95,12 +73,7 @@ class Bounds:
 
 @dataclass(frozen=True)
 class ColumnSpec:
-    """One column of the processed dataset (``data/processed/features.parquet``).
-
-    ``dtype`` is a pandas dtype name. ``bounds`` applies to numeric columns and
-    ``allowed_values`` to categorical ones. No column may contain missing
-    values after feature engineering (T07 imputes them).
-    """
+    """One column of the processed dataset (``data/processed/features.parquet``)."""
 
     name: str
     dtype: str
@@ -111,7 +84,6 @@ class ColumnSpec:
     allowed_values: tuple[str, ...] | None = None
 
 
-#: Raw ``buildYear`` range accepted by cleaning (T06) and by the API.
 MIN_BUILD_YEAR = 1850
 MAX_BUILD_YEAR = date.today().year
 
@@ -124,7 +96,7 @@ CENTRE_DISTANCE_BOUNDS = Bounds(0.0, 50.0)
 POI_DISTANCE_BOUNDS = Bounds(0.0, 10.0)
 PRICE_BOUNDS = Bounds(0.0, 30_000_000.0, min_exclusive=True)
 
-#: Distance to the nearest point of interest, in km: ``name -> (label, raw)``.
+# name -> (UI label, raw column)
 POI_DISTANCES: dict[str, tuple[str, str]] = {
     "school_distance": ("Odległość do szkoły", "schoolDistance"),
     "clinic_distance": ("Odległość do przychodni", "clinicDistance"),
@@ -135,14 +107,13 @@ POI_DISTANCES: dict[str, tuple[str, str]] = {
     "pharmacy_distance": ("Odległość do apteki", "pharmacyDistance"),
 }
 
-#: Amenity flags: ``name -> (label, raw column with "yes"/"no" values)``.
+# name -> (UI label, raw column)
 AMENITIES: dict[str, tuple[str, str]] = {
     "has_parking_space": ("Miejsce parkingowe", "hasParkingSpace"),
     "has_balcony": ("Balkon", "hasBalcony"),
     "has_elevator": ("Winda", "hasElevator"),
 }
 
-#: All processed columns, in the order of ``features.parquet``.
 COLUMNS: tuple[ColumnSpec, ...] = (
     ColumnSpec(
         "month",
@@ -240,7 +211,6 @@ COLUMNS: tuple[ColumnSpec, ...] = (
 
 COLUMNS_BY_NAME: dict[str, ColumnSpec] = {column.name: column for column in COLUMNS}
 
-#: Model inputs, in the exact order the feature builder (T07) must return.
 FEATURE_COLUMNS: tuple[str, ...] = tuple(
     column.name for column in COLUMNS if column.role is Role.FEATURE
 )
@@ -249,22 +219,12 @@ KEY_COLUMNS: tuple[str, ...] = tuple(
     column.name for column in COLUMNS if column.role is Role.KEY
 )
 
-#: Columns derived from the target - never allowed among the features.
+# Derived from the target, so using them as features would be leakage.
 FORBIDDEN_FEATURES: tuple[str, ...] = ("price", "price_per_sqm")
 
 
 def get_column(name: str) -> ColumnSpec:
-    """Return the contract entry of a processed column.
-
-    Args:
-        name: column name, e.g. ``square_meters``.
-
-    Returns:
-        ColumnSpec: the column specification.
-
-    Raises:
-        KeyError: if the column is not part of the contract.
-    """
+    """Return the contract entry of a processed column."""
     try:
         return COLUMNS_BY_NAME[name]
     except KeyError:

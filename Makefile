@@ -1,13 +1,10 @@
-# FlatValue PL - developer entry points. Run `make help` for the list.
-# Requires: uv (https://docs.astral.sh/uv/), Docker for `make up`.
-
 .DEFAULT_GOAL := help
-.PHONY: help install lint format test data train retrain up down
+.PHONY: help install lint format test data data_smoke train retrain up down
 
 RUN := uv run
 
 help: ## Show available targets
-	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*## "} {printf "  %-10s %s\n", $$1, $$2}'
+	@grep -E '^[a-z_-]+:.*## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*## "} {printf "  %-10s %s\n", $$1, $$2}'
 
 install: ## Create .venv from uv.lock (all extras) and install git hooks
 	uv sync --locked --all-extras
@@ -30,6 +27,9 @@ data: ## Download raw data to data/raw/ (needs Kaggle token in .env)
 
 train: ## Train LightGBM + Optuna and log the run to MLflow
 	$(RUN) python -m flatvalue.model.train
+
+data_smoke: ## Print the first rows of data/processed/features.parquet
+	$(RUN) python -c "import pandas as pd; print(pd.read_parquet('data/processed/features.parquet').head(3).T)"
 
 retrain: ## Run the retraining pipeline for one batch: make retrain BATCH=2024-01
 	@test -n "$(BATCH)" || { echo "Usage: make retrain BATCH=YYYY-MM"; exit 2; }

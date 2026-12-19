@@ -1,5 +1,3 @@
-"""Tests for the "hello world" FastAPI app (T05)."""
-
 import pytest
 from fastapi.testclient import TestClient
 

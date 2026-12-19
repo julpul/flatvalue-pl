@@ -1,5 +1,3 @@
-"""Unit tests for ``flatvalue.data.download`` (no network access required)."""
-
 import subprocess
 from pathlib import Path
 
@@ -12,7 +10,6 @@ CREDENTIAL_ENV_KEYS = ("KAGGLE_USERNAME", "KAGGLE_KEY", "KAGGLE_API_TOKEN")
 
 @pytest.fixture(autouse=True)
 def isolate_home_and_env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """Point ``Path.home()`` at a clean temp dir and clear Kaggle env vars."""
     monkeypatch.setenv("USERPROFILE", str(tmp_path))
     monkeypatch.setenv("HOME", str(tmp_path))
     for key in CREDENTIAL_ENV_KEYS:
@@ -168,3 +165,17 @@ def test_run_kaggle_download_non_zero_exit_raises(
     monkeypatch.setattr(download.subprocess, "run", fake_run)
     with pytest.raises(download.KaggleDownloadError, match="401 auth"):
         download.run_kaggle_download("owner/ds", "apartments_pl_2023_08.csv", tmp_path)
+
+
+def test_run_kaggle_download_asks_for_unzipped_file(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    commands: list[list[str]] = []
+
+    def fake_run(command: list[str], **_kwargs: object) -> subprocess.CompletedProcess:
+        commands.append(command)
+        return subprocess.CompletedProcess(command, 0, stdout="", stderr="")
+
+    monkeypatch.setattr(download.subprocess, "run", fake_run)
+    download.run_kaggle_download("owner/ds", "apartments_pl_2023_08.csv", tmp_path)
+    assert "--unzip" in commands[0]

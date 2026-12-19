@@ -1,5 +1,3 @@
-"""Smoke tests for the package skeleton: everything imports and is documented."""
-
 import importlib
 import pkgutil
 

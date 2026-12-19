@@ -1,5 +1,3 @@
-"""Static checks of the Docker Compose stack (T05) - no Docker needed."""
-
 import re
 from pathlib import Path
 

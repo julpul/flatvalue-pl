@@ -1,20 +1,4 @@
-"""Download the raw Kaggle dataset to ``data/raw/``.
-
-Source: "Apartment Prices in Poland" (sale listings, 2023-08 .. 2024-06),
-Kaggle ref ``krzysztofjamroz/apartment-prices-in-poland`` (Apache 2.0).
-
-Authentication is delegated to the Kaggle CLI (``python -m kaggle``), which
-resolves credentials in this order: the ``KAGGLE_API_TOKEN`` environment
-variable (or ``~/.kaggle/access_token``), then the classic
-``KAGGLE_USERNAME`` + ``KAGGLE_KEY`` pair (environment variables or
-``~/.kaggle/kaggle.json``). The ``.env`` file at the repository root is
-loaded automatically, so no secret is hard-coded in the source tree.
-
-Usage::
-
-    python -m flatvalue.data.download
-    python -m flatvalue.data.download --start-month 2023-08 --end-month 2024-06
-"""
+"""Download the monthly sale files from Kaggle to ``data/raw/`` (T02)."""
 
 import argparse
 import logging
@@ -29,18 +13,14 @@ from dotenv import load_dotenv
 
 logger = logging.getLogger(__name__)
 
-#: Repository root, derived from this file location (``src/flatvalue/data/``).
 PROJECT_ROOT = Path(__file__).resolve().parents[3]
 
-#: Kaggle dataset ref used when neither the environment nor a flag overrides it.
 DEFAULT_DATASET = "krzysztofjamroz/apartment-prices-in-poland"
 DEFAULT_START_MONTH = "2023-08"
 DEFAULT_END_MONTH = "2024-06"
 
-#: Template of the monthly *sale* snapshot file names in the dataset.
 SALES_FILE_TEMPLATE = "apartments_pl_{year}_{month}.csv"
 
-#: Environment variables holding Kaggle credentials / dataset selection.
 USERNAME_ENV_KEY = "KAGGLE_USERNAME"
 KEY_ENV_KEY = "KAGGLE_KEY"
 TOKEN_ENV_KEY = "KAGGLE_API_TOKEN"
@@ -68,14 +48,7 @@ class DownloadSummary:
 
 
 def load_project_env() -> None:
-    """Load the ``.env`` file from the repository root, if it exists.
-
-    Existing environment variables take precedence, so credentials provided
-    by CI or by the shell are never overwritten by the local file.
-
-    Returns:
-        None: the process environment is updated in place.
-    """
+    """Load ``.env`` from the repository root; variables already set win."""
     env_path = PROJECT_ROOT / ".env"
     if env_path.is_file():
         load_dotenv(env_path, override=False)
@@ -83,19 +56,7 @@ def load_project_env() -> None:
 
 
 def describe_credentials() -> str:
-    """Return a secret-free description of the available Kaggle credentials.
-
-    The sources are checked in the same order the Kaggle CLI uses them:
-    ``KAGGLE_API_TOKEN`` environment variable, the ``KAGGLE_USERNAME`` +
-    ``KAGGLE_KEY`` pair, ``~/.kaggle/access_token`` and
-    ``~/.kaggle/kaggle.json``.
-
-    Returns:
-        str: short description of the credential source that will be used.
-
-    Raises:
-        KaggleAuthError: if no credential source is available.
-    """
+    """Name the Kaggle credential source, checked in the order the CLI uses."""
     if os.environ.get(TOKEN_ENV_KEY):
         return f"{TOKEN_ENV_KEY} environment variable"
     if os.environ.get(USERNAME_ENV_KEY) and os.environ.get(KEY_ENV_KEY):
@@ -113,17 +74,6 @@ def describe_credentials() -> str:
 
 
 def _parse_month(label: str) -> tuple[int, int]:
-    """Parse a ``YYYY-MM`` label into a ``(year, month)`` tuple.
-
-    Args:
-        label: month label, e.g. ``2023-08``.
-
-    Returns:
-        tuple[int, int]: the parsed (year, month) pair.
-
-    Raises:
-        ValueError: if the label is malformed.
-    """
     match = _MONTH_RE.match(label)
     if not match or not 1 <= int(match.group(2)) <= 12:
         raise ValueError(f"Invalid month label {label!r}, expected YYYY-MM")
@@ -131,18 +81,7 @@ def _parse_month(label: str) -> tuple[int, int]:
 
 
 def month_range(start_month: str, end_month: str) -> list[tuple[int, int]]:
-    """Generate the inclusive (year, month) pairs between two ``YYYY-MM`` labels.
-
-    Args:
-        start_month: first month of the range (inclusive), ``YYYY-MM``.
-        end_month: last month of the range (inclusive), ``YYYY-MM``.
-
-    Returns:
-        list[tuple[int, int]]: chronological list of (year, month) pairs.
-
-    Raises:
-        ValueError: if a label is malformed or the range is empty.
-    """
+    """Generate the inclusive (year, month) pairs between two ``YYYY-MM`` labels."""
     start = _parse_month(start_month)
     end = _parse_month(end_month)
     if start > end:
@@ -158,15 +97,7 @@ def month_range(start_month: str, end_month: str) -> list[tuple[int, int]]:
 
 
 def sales_file_names(start_month: str, end_month: str) -> list[str]:
-    """Return the dataset file names of the monthly sale snapshots.
-
-    Args:
-        start_month: first month of the range (inclusive), ``YYYY-MM``.
-        end_month: last month of the range (inclusive), ``YYYY-MM``.
-
-    Returns:
-        list[str]: file names such as ``apartments_pl_2023_08.csv``.
-    """
+    """Return the dataset file names of the monthly sale snapshots."""
     names: list[str] = []
     for year, month in month_range(start_month, end_month):
         names.append(SALES_FILE_TEMPLATE.format(year=year, month=f"{month:02d}"))
@@ -174,16 +105,7 @@ def sales_file_names(start_month: str, end_month: str) -> list[str]:
 
 
 def run_kaggle_download(dataset: str, file_name: str, destination: Path) -> None:
-    """Download a single dataset file with the Kaggle CLI.
-
-    Args:
-        dataset: Kaggle dataset ref, e.g. ``owner/slug``.
-        file_name: name of the file inside the dataset.
-        destination: directory the extracted file is placed into.
-
-    Raises:
-        KaggleDownloadError: if the CLI exits with a non-zero status.
-    """
+    """Download a single dataset file with the Kaggle CLI."""
     command = [
         sys.executable,
         "-m",
@@ -196,6 +118,7 @@ def run_kaggle_download(dataset: str, file_name: str, destination: Path) -> None
         file_name,
         "-p",
         str(destination),
+        "--unzip",
         "-q",
     ]
     logger.info("Running: %s", " ".join(command))
@@ -209,14 +132,7 @@ def run_kaggle_download(dataset: str, file_name: str, destination: Path) -> None
 
 
 def count_csv_rows(path: Path) -> int:
-    """Count the data rows of a CSV file, excluding the header line.
-
-    Args:
-        path: path to the CSV file.
-
-    Returns:
-        int: number of data rows (0 for an empty or header-only file).
-    """
+    """Count the data rows of a CSV file, excluding the header line."""
     with path.open("r", encoding="utf-8", errors="replace") as handle:
         line_count = sum(1 for _ in handle)
     return max(line_count - 1, 0)
@@ -228,24 +144,7 @@ def download_sales_files(
     end_month: str,
     raw_dir: Path,
 ) -> list[DownloadSummary]:
-    """Download the monthly sale snapshots into ``raw_dir``.
-
-    Files that already exist and are non-empty are skipped, which makes the
-    routine idempotent and safe to re-run.
-
-    Args:
-        dataset: Kaggle dataset ref, e.g. ``owner/slug``.
-        start_month: first month of the range (inclusive), ``YYYY-MM``.
-        end_month: last month of the range (inclusive), ``YYYY-MM``.
-        raw_dir: target directory for the raw CSV files.
-
-    Returns:
-        list[DownloadSummary]: one entry per requested file.
-
-    Raises:
-        KaggleDownloadError: if the Kaggle CLI fails or a file is missing.
-        ValueError: if the month range is malformed.
-    """
+    """Download the monthly sale files, skipping those already present."""
     raw_dir.mkdir(parents=True, exist_ok=True)
     summaries: list[DownloadSummary] = []
     for file_name in sales_file_names(start_month, end_month):
@@ -270,11 +169,7 @@ def download_sales_files(
 
 
 def build_parser() -> argparse.ArgumentParser:
-    """Create the command line parser for the download entry point.
-
-    Returns:
-        argparse.ArgumentParser: configured parser.
-    """
+    """Create the command line parser for the download entry point."""
     parser = argparse.ArgumentParser(
         prog="flatvalue.data.download",
         description="Download monthly apartment sale offers from Kaggle to data/raw.",
@@ -303,14 +198,7 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def main(argv: list[str] | None = None) -> int:
-    """Run the download routine.
-
-    Args:
-        argv: optional argument vector (defaults to ``sys.argv[1:]``).
-
-    Returns:
-        int: process exit code (0 on success, 2 on configuration errors).
-    """
+    """Run the download routine."""
     logging.basicConfig(
         level=logging.INFO, format="%(levelname)s %(name)s: %(message)s"
     )
