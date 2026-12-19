@@ -1,5 +1,5 @@
 .DEFAULT_GOAL := help
-.PHONY: help install lint format test data data_smoke batches release train retrain up down
+.PHONY: help install lint format test data data_smoke batches release baseline train retrain up down
 
 RUN := uv run
 
@@ -31,6 +31,9 @@ batches: ## Split features.parquet into data/batches/YYYY-MM.parquet + manifest.
 release: ## Copy one batch to data/incoming/ as new data: make release BATCH=2024-02
 	@test -n "$(BATCH)" || { echo "Usage: make release BATCH=YYYY-MM"; exit 2; }
 	$(RUN) python -m flatvalue.data.split --release $(BATCH)
+
+baseline: ## AutoML baseline (PyCaret): compare models, log run `baseline` to MLflow
+	$(RUN) python -m flatvalue.model.train_baseline
 
 train: ## Train LightGBM + Optuna and log the run to MLflow
 	$(RUN) python -m flatvalue.model.train
