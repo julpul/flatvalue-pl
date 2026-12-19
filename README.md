@@ -43,6 +43,8 @@ make test               # sanity check
 | `make format` | automatyczne poprawki: `ruff --fix` + `black` | T01 |
 | `make test` | `pytest` z raportem pokrycia | T01 |
 | `make data` | pobiera surowe dane z Kaggle do `data/raw/` | T02 |
+| `make batches` | dzieli `features.parquet` na miesięczne partie `data/batches/` + `manifest.json` | T08 |
+| `make release BATCH=2024-02` | kopiuje partię do `data/incoming/`, jakby właśnie przyszła | T08 |
 | `make train` | trenuje LightGBM + Optuna, loguje run do MLflow | T11 |
 | `make retrain BATCH=2024-01` | pipeline retreningu dla jednej partii miesięcznej | T19 |
 | `make up` | `docker compose up --build`: MLflow (5000), API (8000), UI (8501) | T05 |
@@ -114,6 +116,19 @@ API (T12) wczyta ten plik i wywoła tę samą funkcję dla jednego mieszkania:
 
 ```bash
 python -m flatvalue.data.features   # data/interim/clean.parquet -> data/processed/features.parquet
+```
+
+Partie miesięczne (T08) symulują napływ nowych danych. `make batches` zapisuje
+każdy miesiąc osobno (`data/batches/YYYY-MM.parquet`) i `manifest.json`
+z liczbą rekordów i hashem SHA-256 każdej partii. **Wersja danych** to skrót
+z hashy partii w oknie treningowym (`window` w `configs/train.yaml`): te same
+pliki dają zawsze tę samą wersję, a każdy run treningowy loguje ją do MLflow.
+`make release BATCH=2024-02` kopiuje partię do `data/incoming/`, jakby
+właśnie przyszła, i od niej startuje pipeline retreningu (T19):
+
+```bash
+make batches                  # 11 partii, 92 967 rekordów, wersja danych w logu
+make release BATCH=2024-02    # data/batches/2024-02.parquet -> data/incoming/
 ```
 
 ## Uruchomienie w Dockerze
