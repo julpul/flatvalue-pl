@@ -28,3 +28,10 @@ range_filters:
 
 # Plausibility window for price / squareMeters (EDA-only, rules R4/R5).
 price_per_m2: {min: 1000.0, max: 60000.0}
+# Batch quality gate (T09, flatvalue.data.validate). Types, ranges and the
+# city list come from flatvalue.data.contract; only the thresholds live here.
+# About 1% of rows per month are exact duplicates (identical apartments listed
+# under different offer ids), so duplicates are capped, not forbidden.
+validation:
+  max_missing_pct: 5.0     # per column, % of rows with a missing value
+  max_duplicate_pct: 5.0   # % of rows identical to an earlier row
