@@ -131,6 +131,25 @@ make batches                  # 11 partii, 92 967 rekordów, wersja danych w log
 make release BATCH=2024-02    # data/batches/2024-02.parquet -> data/incoming/
 ```
 
+Walidacja jakości partii (T09) sprawdza partię przed treningiem schematem
+Pandera zbudowanym z kontraktu danych (`src/flatvalue/data/contract.py`):
+typy, zakresy, białą listę miast, komplet kolumn (bez nadmiarowych), odsetek
+braków per kolumna i odsetek zduplikowanych wierszy. Progi braków
+i duplikatów są w sekcji `validation` w `configs/data.yaml`. Duplikaty są
+ograniczone, a nie zakazane: ok. 1% wierszy w każdym miesiącu to te same
+mieszkania wystawione pod różnymi ofertami.
+
+`validate_batch(df)` nie rzuca wyjątkiem przy złych danych – zwraca raport
+ze statusem `OK` albo `FAIL` i listą błędów (kolumna, nazwa reguły,
+czytelny komunikat, liczba wierszy, przykłady). Wersja z linii poleceń
+zapisuje raport jako JSON obok partii i kończy się kodem 0 (OK), 1 (FAIL)
+albo 2 (brak pliku, zły config), więc zła partia zatrzymuje pipeline:
+
+```bash
+uv run python -m flatvalue.data.validate data/batches/2024-02.parquet
+# -> data/batches/2024-02.validation.json
+```
+
 ## Uruchomienie w Dockerze
 
 ```bash
