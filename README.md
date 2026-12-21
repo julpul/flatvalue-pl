@@ -130,6 +130,23 @@ właśnie przyszła, i od niej startuje pipeline retreningu (T19):
 make batches                  # 11 partii, 92 967 rekordów, wersja danych w logu
 make release BATCH=2024-02    # data/batches/2024-02.parquet -> data/incoming/
 ```
+## Interfejs (T13)
+
+Formularz w Streamlit (`src/flatvalue/app/ui/streamlit_app.py`) bierze pola,
+zakresy i etykiety z kontraktu danych, a zapytanie sprawdza tym samym
+schematem `ApartmentFeatures` co API. UI nie ma logiki ML: wysyła
+`POST /predict` pod adres z `API_URL` i pokazuje cenę (np. `912 000 zł`)
+oraz wersję modelu w stopce. Gdy API nie odpowiada, wyświetla komunikat
+zamiast wyjątku.
+
+Do czasu zmergowania T12 UI można uruchomić bez API: z `API_MOCK=1`
+odpowiada przykładem `docs/examples/predict_response.json`.
+
+```bash
+API_MOCK=1 uv run streamlit run src/flatvalue/app/ui/streamlit_app.py
+# Windows (PowerShell): $env:API_MOCK="1"; uv run streamlit run src/flatvalue/app/ui/streamlit_app.py
+```
+
 
 ## Uruchomienie w Dockerze
 
