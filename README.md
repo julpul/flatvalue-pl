@@ -184,6 +184,12 @@ bezwzględnej. Suma wkładów + wartość bazowa = predykcja (dokładność do 1
 pilnuje tego test), a `TreeExplainer` liczy wkłady poniżej 500 ms dla jednego
 mieszkania (`flatvalue/model/explain.py`, użyteczne też poza API).
 
+Każda odpowiedź `/predict` ma `request_id` i trafia do logu predykcji (T17):
+JSONL z timestampem, wejściem, ceną oraz wersją modelu i danych, więc każdą
+odpowiedź można później odtworzyć. Plik: `data/predictions.jsonl`, ścieżkę
+(albo wyłączenie logu) ustawia `FLATVALUE_PREDICTION_LOG`; w Dockerze log leży
+na wolumenie `prediction-logs`. Uszkodzony log nie wysypuje predykcji.
+
 ## Struktura repozytorium
 
 ```text

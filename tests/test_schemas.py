@@ -111,7 +111,10 @@ def test_contribution_must_name_a_feature() -> None:
 
 def test_response_defaults_before_shap() -> None:
     response = schemas.PredictionResponse(
-        price_pln=500_000, model_version="stub", data_version="none"
+        request_id="abc123",
+        price_pln=500_000,
+        model_version="stub",
+        data_version="none",
     )
     assert response.contributions == []
     assert response.base_price_pln is None

@@ -124,6 +124,9 @@ class FeatureContribution(BaseModel):
 class PredictionResponse(BaseModel):
     """Output of ``POST /predict``; base price + contributions = price."""
 
+    request_id: str = Field(
+        description="Identifier of this prediction, also written to the log (T17)."
+    )
     price_pln: float = Field(gt=0, description="Estimated total price in PLN.")
     model_version: str = Field(description="Model Registry version that answered.")
     data_version: str = Field(description="Hash of the training data (T08).")
