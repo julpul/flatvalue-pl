@@ -178,12 +178,6 @@ logiki ML: request przechodzi przez tę samą funkcję `build_features` (T07),
 która buduje cechy treningowe, a mediany imputacji czytane są z
 `data/processed/imputation.json` (ścieżkę nadpisuje `FLATVALUE_IMPUTATION_STATS`).
 
-Rozkład ceny (T15) jedzie w odpowiedzi `/predict`: `base_price_pln` plus
-`contributions` – wkład każdej cechy w PLN, posortowany po wartości
-bezwzględnej. Suma wkładów + wartość bazowa = predykcja (dokładność do 1 PLN,
-pilnuje tego test), a `TreeExplainer` liczy wkłady poniżej 500 ms dla jednego
-mieszkania (`flatvalue/model/explain.py`, użyteczne też poza API).
-
 ## Struktura repozytorium
 
 ```text

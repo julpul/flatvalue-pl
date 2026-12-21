@@ -12,7 +12,6 @@ from flatvalue import __version__
 from flatvalue.app.api.model_loader import get_loader
 from flatvalue.app.api.schemas import (
     ApartmentFeatures,
-    FeatureContribution,
     HealthResponse,
     ModelInfo,
     PredictionResponse,
@@ -48,11 +47,6 @@ def predict(features: ApartmentFeatures) -> PredictionResponse:
         price_pln=prediction.price_pln,
         model_version=prediction.model_version,
         data_version=prediction.data_version,
-        base_price_pln=prediction.base_price_pln,
-        contributions=[
-            FeatureContribution(feature=name, value=value)
-            for name, value in prediction.contributions
-        ],
     )
 
 

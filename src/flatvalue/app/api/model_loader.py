@@ -48,8 +48,6 @@ class Prediction:
     price_pln: float
     model_version: str
     data_version: str
-    base_price_pln: float | None = None
-    contributions: tuple[tuple[str, float], ...] = ()
 
 
 class ModelLoader(Protocol):
@@ -93,16 +91,6 @@ class StubModelLoader:
         )
 
 
-@dataclass(frozen=True)
-class MlflowSettings:
-    """Connection settings of :class:`MlflowModelLoader`."""
-
-    tracking_uri: str
-    model_name: str
-    alias: str
-    stats_path: Path
-
-
 class MlflowModelLoader:
     """Loader reading a model version by alias from the MLflow Model Registry.
 
@@ -110,14 +98,17 @@ class MlflowModelLoader:
     and cached, so only the first request pays the download cost.
     """
 
-    def __init__(self, settings: MlflowSettings) -> None:
+    def __init__(
+        self, tracking_uri: str, model_name: str, alias: str, stats_path: Path
+    ) -> None:
         """Store the connection settings; nothing touches the network yet."""
-        self._settings = settings
+        self._tracking_uri = tracking_uri
+        self._model_name = model_name
+        self._alias = alias
+        self._stats_path = stats_path
         self._model: Any | None = None
         self._info: ModelInfo | None = None
         self._medians: ImputationStats | None = None
-        self._explainer: Any | None = None
-        self._shap_failed = False
 
     def _load(self) -> None:
         """Fetch the model and its run metadata on first use."""
@@ -129,19 +120,17 @@ class MlflowModelLoader:
             MlflowClient,
         )
 
-        mlflow.set_tracking_uri(self._settings.tracking_uri)
+        mlflow.set_tracking_uri(self._tracking_uri)
         client = MlflowClient()
-        version = client.get_model_version_by_alias(
-            self._settings.model_name, self._settings.alias
-        )
+        version = client.get_model_version_by_alias(self._model_name, self._alias)
         run = client.get_run(version.run_id)
         self._model = mlflow.pyfunc.load_model(
-            f"models:/{self._settings.model_name}/{version.version}"
+            f"models:/{self._model_name}/{version.version}"
         )
         self._info = ModelInfo(
-            model_name=self._settings.model_name,
+            model_name=self._model_name,
             model_version=version.version,
-            alias=self._settings.alias,
+            alias=self._alias,
             data_version=run.data.tags.get(DATA_VERSION_TAG, "unknown"),
             metrics=dict(run.data.metrics),
         )
@@ -149,42 +138,8 @@ class MlflowModelLoader:
     def _stats(self) -> ImputationStats:
         """Medians learned by the training pipeline (T07), loaded once."""
         if self._medians is None:
-            self._medians = ImputationStats.load(self._settings.stats_path)
+            self._medians = ImputationStats.load(self._stats_path)
         return self._medians
-
-    def _tree_candidates(self) -> list[Any]:
-        """Unwrap the pyfunc layer down to the raw tree model, if possible."""
-        model = self._model
-        impl = getattr(model, "_model_impl", None)
-        inner = getattr(impl, "_model", None) if impl is not None else None
-        return [
-            candidate for candidate in (model, impl, inner) if candidate is not None
-        ]
-
-    def _shap(self) -> Any:
-        """Explainer for the loaded model, or ``None`` when unsupported.
-
-        T11 logs a plain LightGBM regressor, but the exact flavor wrapper is
-        its decision, so every unwrap level is tried once and the failure is
-        remembered: predictions keep working without contributions.
-        """
-        if self._shap_failed:
-            return None
-        if self._explainer is None:
-            from flatvalue.model.explain import (  # pylint: disable=import-outside-toplevel
-                build_explainer,
-            )
-
-            for candidate in self._tree_candidates():
-                try:
-                    self._explainer = build_explainer(candidate)
-                except Exception:  # pylint: disable=broad-exception-caught
-                    continue
-                break
-            else:
-                self._shap_failed = True
-                return None
-        return self._explainer
 
     def model_info(self) -> ModelInfo:
         """Identity of the loaded model version."""
@@ -201,35 +156,15 @@ class MlflowModelLoader:
         return True
 
     def predict(self, features: ApartmentFeatures) -> Prediction:
-        """Featurize the request with the training transform, then predict.
-
-        SHAP contributions ride along when the model is a supported tree
-        model; otherwise the answer keeps its price and versions only (T15).
-        """
+        """Featurize the request with the training transform, then predict."""
         self._load()
         frame = build_features(request_frame(features), self._stats())
         assert self._info is not None
-        # The model sees exactly the contract feature columns; `month` and
-        # `price` are metadata and target, never inputs.
-        model_frame = frame[list(contract.FEATURE_COLUMNS)]
-        price = float(self._model.predict(model_frame)[0])
-        base: float | None = None
-        contributions: tuple[tuple[str, float], ...] = ()
-        explainer = self._shap()
-        if explainer is not None:
-            from flatvalue.model.explain import (  # pylint: disable=import-outside-toplevel
-                explain_with,
-            )
-
-            explanation = explain_with(explainer, model_frame)
-            base = explanation.base_price_pln
-            contributions = tuple(explanation.contributions)
+        result = self._model.predict(frame)
         return Prediction(
-            price_pln=price,
+            price_pln=float(result[0]),
             model_version=self._info.model_version,
             data_version=self._info.data_version,
-            base_price_pln=base,
-            contributions=contributions,
         )
 
 
@@ -263,12 +198,10 @@ def _build_loader(
     if name == "stub":
         return StubModelLoader()
     return MlflowModelLoader(
-        MlflowSettings(
-            tracking_uri=tracking_uri,
-            model_name=model_name,
-            alias=alias,
-            stats_path=Path(stats_path),
-        )
+        tracking_uri=tracking_uri,
+        model_name=model_name,
+        alias=alias,
+        stats_path=Path(stats_path),
     )
 
 

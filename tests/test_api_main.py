@@ -97,7 +97,7 @@ def test_get_loader_selects_by_env(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("FLATVALUE_MODEL_ALIAS", "challenger")
     loader = model_loader.get_loader()
     assert isinstance(loader, model_loader.MlflowModelLoader)
-    assert loader._settings.alias == "challenger"
+    assert loader._alias == "challenger"
 
 
 def test_get_loader_rejects_unknown_name(monkeypatch: pytest.MonkeyPatch) -> None:
