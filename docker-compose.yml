@@ -43,9 +43,6 @@ services:
       MLFLOW_TRACKING_URI: ${DOCKER_MLFLOW_TRACKING_URI:-http://mlflow:5000}
       # `stub` answers with a fixed price until T14 promotes a real champion.
       FLATVALUE_MODEL_LOADER: ${FLATVALUE_MODEL_LOADER:-stub}
-    volumes:
-      # Prediction log (T17) survives container restarts.
-      - prediction-logs:/app/data
     ports:
       - "${API_PORT:-8000}:8000"
     depends_on:
@@ -83,7 +80,6 @@ services:
 
 volumes:
   mlflow-data:
-  prediction-logs:
 
 networks:
   flatvalue:
