@@ -1,21 +1,10 @@
-"""FastAPI application: /predict, /health and /model-info (T12).
-
-The endpoints hold no ML logic: everything model-related happens behind
-:mod:`flatvalue.app.api.model_loader`, selected with an environment variable.
-"""
+"""FastAPI application; the model endpoints arrive in T12."""
 
 import os
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI
 
 from flatvalue import __version__
-from flatvalue.app.api.model_loader import get_loader
-from flatvalue.app.api.schemas import (
-    ApartmentFeatures,
-    HealthResponse,
-    ModelInfo,
-    PredictionResponse,
-)
 
 app = FastAPI(title="FlatValue PL API", version=__version__)
 
@@ -30,27 +19,7 @@ def root() -> dict[str, str]:
     }
 
 
-@app.get("/health", response_model=HealthResponse)
-def health() -> HealthResponse:
+@app.get("/health")
+def health() -> dict[str, str | bool]:
     """Liveness probe used by the Docker Compose healthcheck."""
-    return HealthResponse(status="ok", model_loaded=get_loader().is_ready())
-
-
-@app.post("/predict", response_model=PredictionResponse)
-def predict(features: ApartmentFeatures) -> PredictionResponse:
-    """Price one apartment; input outside the data contract gets a 422."""
-    try:
-        prediction = get_loader().predict(features)
-    except ValueError as exc:
-        raise HTTPException(status_code=422, detail=str(exc)) from exc
-    return PredictionResponse(
-        price_pln=prediction.price_pln,
-        model_version=prediction.model_version,
-        data_version=prediction.data_version,
-    )
-
-
-@app.get("/model-info", response_model=ModelInfo)
-def model_info() -> ModelInfo:
-    """Which model answers, under which alias, trained on which data version."""
-    return get_loader().model_info()
+    return {"status": "ok", "model_loaded": False}
