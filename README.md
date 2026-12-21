@@ -43,7 +43,8 @@ make test               # sanity check
 | `make format` | automatyczne poprawki: `ruff --fix` + `black` | T01 |
 | `make test` | `pytest` z raportem pokrycia | T01 |
 | `make data` | pobiera surowe dane z Kaggle do `data/raw/` | T02 |
-| `make validate BATCH=2024-02` | sprawdza partię `data/batches/2024-02.parquet` z kontraktem danych; raport JSON obok partii, kod wyjścia 1 przy FAIL | T09 |
+| `make batches` | dzieli `features.parquet` na miesięczne partie `data/batches/` + `manifest.json` | T08 |
+| `make release BATCH=2024-02` | kopiuje partię do `data/incoming/`, jakby właśnie przyszła | T08 |
 | `make train` | trenuje LightGBM + Optuna, loguje run do MLflow | T11 |
 | `make retrain BATCH=2024-01` | pipeline retreningu dla jednej partii miesięcznej | T19 |
 | `make up` | `docker compose up --build`: MLflow (5000), API (8000), UI (8501) | T05 |
@@ -117,15 +118,17 @@ API (T12) wczyta ten plik i wywoła tę samą funkcję dla jednego mieszkania:
 python -m flatvalue.data.features   # data/interim/clean.parquet -> data/processed/features.parquet
 ```
 
-Walidacja partii (T09) sprawdza każdą miesięczną partię przed treningiem.
-Schemat Pandera powstaje z kontraktu danych (typy, zakresy, lista miast),
-a w `configs/data.yaml` (sekcja `validation`) są tylko progi: maksymalny
-odsetek braków w kolumnie i duplikatów w partii. Funkcja `validate_batch`
-nie rzuca wyjątku, tylko zwraca raport OK/FAIL z listą przyczyn; raport
-trafia jako JSON obok partii, a przy FAIL komenda kończy się kodem 1:
+Partie miesięczne (T08) symulują napływ nowych danych. `make batches` zapisuje
+każdy miesiąc osobno (`data/batches/YYYY-MM.parquet`) i `manifest.json`
+z liczbą rekordów i hashem SHA-256 każdej partii. **Wersja danych** to skrót
+z hashy partii w oknie treningowym (`window` w `configs/train.yaml`): te same
+pliki dają zawsze tę samą wersję, a każdy run treningowy loguje ją do MLflow.
+`make release BATCH=2024-02` kopiuje partię do `data/incoming/`, jakby
+właśnie przyszła, i od niej startuje pipeline retreningu (T19):
 
 ```bash
-make validate BATCH=2024-02   # data/batches/2024-02.parquet -> data/batches/2024-02.validation.json
+make batches                  # 11 partii, 92 967 rekordów, wersja danych w logu
+make release BATCH=2024-02    # data/batches/2024-02.parquet -> data/incoming/
 ```
 
 ## Uruchomienie w Dockerze

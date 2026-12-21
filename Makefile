@@ -1,5 +1,5 @@
 .DEFAULT_GOAL := help
-.PHONY: help install lint format test data data_smoke validate train retrain up down
+.PHONY: help install lint format test data data_smoke batches release train retrain up down
 
 RUN := uv run
 
@@ -25,9 +25,12 @@ test: ## Run pytest with coverage
 data: ## Download raw data to data/raw/ (needs Kaggle token in .env)
 	$(RUN) python -m flatvalue.data.download
 
-validate: ## Validate one monthly batch: make validate BATCH=2024-02
-	@test -n "$(BATCH)" || { echo "Usage: make validate BATCH=YYYY-MM"; exit 2; }
-	$(RUN) python -m flatvalue.data.validate data/batches/$(BATCH).parquet
+batches: ## Split features.parquet into data/batches/YYYY-MM.parquet + manifest.json
+	$(RUN) python -m flatvalue.data.split
+
+release: ## Copy one batch to data/incoming/ as new data: make release BATCH=2024-02
+	@test -n "$(BATCH)" || { echo "Usage: make release BATCH=YYYY-MM"; exit 2; }
+	$(RUN) python -m flatvalue.data.split --release $(BATCH)
 
 train: ## Train LightGBM + Optuna and log the run to MLflow
 	$(RUN) python -m flatvalue.model.train
