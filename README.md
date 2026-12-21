@@ -161,35 +161,6 @@ make up                 # = docker compose up --build
   Streamlit, requests, plotly i pydantic. Rozmiary (`docker image ls`):
   api ≈ 1,4 GB, mlflow ≈ 1,1 GB, ui ≈ 0,9 GB.
 
-## API (T12)
-
-Serwis FastAPI (`make up`, albo lokalnie
-`uv run uvicorn flatvalue.app.api.main:app --port 8000`):
-
-- `POST /predict` - przyjmuje `ApartmentFeatures`, zwraca `PredictionResponse`;
-  dane spoza kontraktu to 422,
-- `GET /model-info` - nazwa i wersja modelu, alias, wersja danych, metryki,
-- `GET /health` - healthcheck; Swagger z przykładowym requestem pod `/docs`.
-
-Model ładuje klasa wybrana zmienną `FLATVALUE_MODEL_LOADER` (domyślnie `stub` –
-stała cena, działa bez wytrenowanego modelu; `mlflow` – wczytuje alias
-`champion` z Model Registry, podłączenie po T14). Warstwa API nie zawiera
-logiki ML: request przechodzi przez tę samą funkcję `build_features` (T07),
-która buduje cechy treningowe, a mediany imputacji czytane są z
-`data/processed/imputation.json` (ścieżkę nadpisuje `FLATVALUE_IMPUTATION_STATS`).
-
-Rozkład ceny (T15) jedzie w odpowiedzi `/predict`: `base_price_pln` plus
-`contributions` – wkład każdej cechy w PLN, posortowany po wartości
-bezwzględnej. Suma wkładów + wartość bazowa = predykcja (dokładność do 1 PLN,
-pilnuje tego test), a `TreeExplainer` liczy wkłady poniżej 500 ms dla jednego
-mieszkania (`flatvalue/model/explain.py`, użyteczne też poza API).
-
-Każda odpowiedź `/predict` ma `request_id` i trafia do logu predykcji (T17):
-JSONL z timestampem, wejściem, ceną oraz wersją modelu i danych, więc każdą
-odpowiedź można później odtworzyć. Plik: `data/predictions.jsonl`, ścieżkę
-(albo wyłączenie logu) ustawia `FLATVALUE_PREDICTION_LOG`; w Dockerze log leży
-na wolumenie `prediction-logs`. Uszkodzony log nie wysypuje predykcji.
-
 ## Struktura repozytorium
 
 ```text
