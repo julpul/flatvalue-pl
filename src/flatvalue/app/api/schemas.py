@@ -40,7 +40,30 @@ def _poi_distance(description: str) -> Any:
 class ApartmentFeatures(BaseModel):
     """Input of ``POST /predict``: what a user knows about an apartment."""
 
-    model_config = ConfigDict(extra="forbid")
+    model_config = ConfigDict(
+        extra="forbid",
+        json_schema_extra={
+            "example": {
+                "city": "krakow",
+                "square_meters": 52.0,
+                "rooms": 3,
+                "floor": 4,
+                "floor_count": 10,
+                "build_year": 1975,
+                "centre_distance": 2.5,
+                "school_distance": 0.7,
+                "clinic_distance": 1.2,
+                "post_office_distance": 0.4,
+                "kindergarten_distance": 0.5,
+                "restaurant_distance": 0.3,
+                "college_distance": 3.1,
+                "pharmacy_distance": 0.8,
+                "has_parking_space": True,
+                "has_balcony": False,
+                "has_elevator": True,
+            }
+        },
+    )
 
     city: City = Field(description="City, one of the 15 cities in the dataset.")
     square_meters: float = _ranged(AREA_BOUNDS, "Usable area in m2.")
